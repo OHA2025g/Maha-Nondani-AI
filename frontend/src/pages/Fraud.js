@@ -1,0 +1,161 @@
+import React, { useState } from "react";
+import {
+  ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
+  BarChart, Bar, Cell,
+} from "recharts";
+import api from "../lib/api";
+import useFetch from "../lib/useFetch";
+import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, DataTable, ExportBtn, CHART, tooltipStyle } from "../components/kit";
+import { fmtNum, fmtPct } from "../lib/api";
+import MaharashtraMap from "../components/MaharashtraMap";
+import NetworkGraph from "../components/NetworkGraph";
+
+const TABS = [
+  { id: "overview", label: "Executive Overview" },
+  { id: "networks", label: "Top Networks" },
+  { id: "explorer", label: "Network Explorer" },
+  { id: "entity", label: "Entity 360" },
+];
+
+export default function Fraud() {
+  const { data, loading, error, refetch } = useFetch("/fraud/overview");
+  const [tab, setTab] = useState("overview");
+  const [net, setNet] = useState(null);
+  const [netBusy, setNetBusy] = useState(false);
+  const [entity, setEntity] = useState(null);
+
+  const openNetwork = async (n) => {
+    setTab("explorer"); setNetBusy(true); setNet(null);
+    try { const { data: d } = await api.get(`/fraud/network/${n.network_id}`); setNet(d); }
+    finally { setNetBusy(false); }
+  };
+
+  const loadEntity = async (id = "PARTY-001") => {
+    const { data: d } = await api.get(`/wave/fraud/entity/${id}`);
+    setEntity(d); setTab("entity");
+  };
+
+  if (loading) return <Loader />;
+  if (error || !data) return <LoadError error={error} onRetry={refetch} />;
+  const k = data.kpis;
+
+  return (
+    <div>
+      <PageHeader testid="fraud-header" title="Fraud & Collusion Network Analytics"
+        subtitle="Detect organised, repeated patterns across registrations that cannot be found by examining transactions in isolation."
+        actions={<ExportBtn />} />
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
+        <KpiCard testid="fd-leads" label="Active Network Leads" value={fmtNum(k.active_leads)} sub="under review" accent={CHART.primary} />
+        <KpiCard testid="fd-critical" label="Critical Networks" value={fmtNum(k.critical)} sub="highest severity" accent={CHART.red} />
+        <KpiCard testid="fd-cross" label="Cross-District" value={fmtNum(k.cross_district)} sub="multi-jurisdiction" accent={CHART.saffron} />
+        <KpiCard testid="fd-exposure" label="Potential Exposure" value={"₹" + k.exposure_cr + " Cr"} sub="revenue at risk" accent={CHART.gold} />
+        <KpiCard testid="fd-parties" label="Parties Connected" value={fmtNum(k.parties_connected)} sub="in graph" />
+        <KpiCard testid="fd-props" label="Properties Connected" value={fmtNum(k.properties_connected)} sub="in graph" accent={CHART.teal} />
+        <KpiCard testid="fd-conv" label="Conversion Rate" value={fmtPct(k.conversion_rate)} sub="leads → cases" trend={3.5} accent={CHART.green} />
+        <KpiCard testid="fd-fnr" label="False-Network Rate" value={fmtPct(k.false_network_rate)} sub="lower is better" trend={-2.1} />
+      </div>
+
+      <TabNav tabs={TABS} active={tab} onChange={setTab} testid="fraud-tabs" />
+
+      {tab === "overview" && (
+        <div className="grid lg:grid-cols-3 gap-4 md:gap-6 fade-up">
+          <Panel testid="fraud-map" className="lg:col-span-2" title="Network Risk Map" subtitle="Detected fraud/collusion networks per district">
+            <MaharashtraMap
+              variant="choropleth"
+              points={data.heat}
+              valueKey="networks"
+              unit=""
+              scale={[[0, "#DBEAFE"], [1, "#FBBF24"], [2, "#F97316"], [3, "#EF4444"]]}
+            />
+          </Panel>
+          <Panel testid="fraud-drivers" title="Risk Driver Composition" subtitle="Contribution to network risk">
+            <ResponsiveContainer width="100%" height={340}>
+              <BarChart data={data.drivers} layout="vertical" margin={{ left: 20 }}>
+                <CartesianGrid stroke={CHART.grid} horizontal={false} />
+                <XAxis type="number" stroke={CHART.axis} fontSize={11} tickLine={false} />
+                <YAxis type="category" dataKey="name" stroke={CHART.axis} fontSize={10} width={130} tickLine={false} axisLine={false} />
+                <Tooltip {...tooltipStyle} />
+                <Bar dataKey="value" radius={[0, 6, 6, 0]}>
+                  {data.drivers.map((d, i) => <Cell key={i} fill={CHART.series[i % 7]} />)}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </Panel>
+          <Panel testid="fraud-trend" className="lg:col-span-3" title="Leads vs Confirmed Trend" subtitle="Monthly detection & confirmation">
+            <ResponsiveContainer width="100%" height={260}>
+              <LineChart data={data.trend} margin={{ left: -10, right: 10 }}>
+                <CartesianGrid stroke={CHART.grid} vertical={false} />
+                <XAxis dataKey="month" stroke={CHART.axis} fontSize={11} tickLine={false} />
+                <YAxis stroke={CHART.axis} fontSize={11} tickLine={false} axisLine={false} />
+                <Tooltip {...tooltipStyle} />
+                <Line type="monotone" dataKey="leads" stroke={CHART.primary} strokeWidth={2.5} dot={false} name="Leads" />
+                <Line type="monotone" dataKey="confirmed" stroke={CHART.red} strokeWidth={2.5} dot={false} name="Confirmed" />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+              </LineChart>
+            </ResponsiveContainer>
+          </Panel>
+        </div>
+      )}
+
+      {tab === "networks" && (
+        <Panel testid="top-networks" title="Top Suspicious Networks" subtitle="Click a network to open the graph explorer" className="fade-up">
+          <DataTable testid="networks-table" rowKey="network_id" onRow={openNetwork} columns={[
+            { key: "network_id", label: "Network" },
+            { key: "name", label: "Name" },
+            { key: "district", label: "District" },
+            { key: "severity", label: "Severity", render: (r) => <Badge status={r.severity} /> },
+            { key: "risk_score", label: "Risk", render: (r) => <span className="font-bold" style={{ color: r.risk_score >= 80 ? "#EF4444" : "#F97316" }}>{r.risk_score}</span> },
+            { key: "parties", label: "Parties" },
+            { key: "properties", label: "Props" },
+            { key: "exposure_lakh", label: "Exposure ₹L", render: (r) => fmtNum(r.exposure_lakh) },
+            { key: "status", label: "Status", render: (r) => <Badge status={r.status} /> },
+          ]} rows={data.top_networks} />
+        </Panel>
+      )}
+
+      {tab === "explorer" && (
+        <div className="fade-up">
+          {netBusy && <Loader label="Building network graph…" />}
+          {!netBusy && !net && (
+            <Panel testid="explorer-empty"><div className="text-sm text-[var(--text-3)] py-16 text-center">Select a network from the <button className="text-[var(--primary)]" onClick={() => setTab("networks")}>Top Networks</button> tab to explore its graph.</div></Panel>
+          )}
+          {net && (
+            <>
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
+                <div className="panel p-3"><div className="label-xs">Network</div><div className="font-mono font-bold text-[var(--text)] text-sm mt-1">{net.network_id}</div></div>
+                <div className="panel p-3"><div className="label-xs">Risk</div><div className="font-mono font-bold text-sm mt-1" style={{ color: "#EF4444" }}>{net.risk_score}</div></div>
+                <div className="panel p-3"><div className="label-xs">Severity</div><div className="mt-1"><Badge status={net.severity} /></div></div>
+                <div className="panel p-3"><div className="label-xs">Cycles</div><div className="font-mono font-bold text-[var(--text)] text-sm mt-1">{net.cycle_count}</div></div>
+                <div className="panel p-3"><div className="label-xs">Exposure</div><div className="font-mono font-bold text-[var(--gold)] text-sm mt-1">₹{fmtNum(net.exposure_lakh)}L</div></div>
+              </div>
+              <Panel testid="network-explorer" title={net.name} subtitle="Interactive syndicate graph — click any node for its risk profile · Flag ≠ finding">
+                <NetworkGraph nodes={net.nodes} edges={net.edges} />
+                <div className="mt-3 flex gap-2">
+                  <button className="btn-ghost text-xs px-3 py-1.5" onClick={() => loadEntity(net.nodes?.[0]?.id || "PARTY-001")}>Entity 360</button>
+                  <button className="btn-primary text-xs px-3 py-1.5" onClick={() => api.post(`/wave/fraud/refer/${net.network_id}`)}>Refer to enforcement</button>
+                </div>
+              </Panel>
+            </>
+          )}
+        </div>
+      )}
+
+      {tab === "entity" && (
+        <Panel title="Entity 360" subtitle={entity?.disclaimer || "Load from network explorer"}>
+          {!entity && <button className="btn-primary text-xs px-3 py-1.5" onClick={() => loadEntity()}>Load sample entity</button>}
+          {entity && (
+            <div className="text-sm space-y-2">
+              <div>ID: {entity.entity_id} · Risk {entity.risk_score}</div>
+              <div>Networks: {entity.linked_networks} · Properties: {entity.properties} · Txns: {entity.transactions}</div>
+              <DataTable rowKey="ts" rows={entity.timeline || []} columns={[
+                { key: "ts", label: "When" },
+                { key: "event", label: "Event" },
+              ]} />
+            </div>
+          )}
+        </Panel>
+      )}
+    </div>
+  );
+}

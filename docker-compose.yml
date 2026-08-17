@@ -1,0 +1,55 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - maha_mongo_data:/data/db
+    # Host port only via override if needed; internal network uses mongo:27017
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      MONGO_URL: mongodb://mongo:27017
+      DB_NAME: maha_nondani
+      CORS_ORIGINS: "*"
+      JWT_SECRET: docker-dev-jwt-change-me-7f3c9a1e5b8d2f6a
+      ADMIN_EMAIL: admin@maha-nondani.gov.in
+      ADMIN_PASSWORD: Admin@123
+      PHASE_B_SIMULATE_LIVE: "1"
+    ports:
+      - "18000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Must match host-mapped backend port for browser calls
+        REACT_APP_BACKEND_URL: http://localhost:18000
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "13000:80"
+
+volumes:
+  maha_mongo_data:

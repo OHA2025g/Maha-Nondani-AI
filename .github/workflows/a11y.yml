@@ -1,0 +1,22 @@
+name: a11y-smoke
+on:
+  push:
+    paths:
+      - "frontend/src/**"
+      - "frontend/scripts/a11y-smoke.js"
+  pull_request:
+    paths:
+      - "frontend/src/**"
+      - "frontend/scripts/a11y-smoke.js"
+jobs:
+  a11y:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: yarn a11y

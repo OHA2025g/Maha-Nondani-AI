@@ -1,0 +1,10 @@
+{
+  "short_name": "MahaNondani",
+  "name": "MAHA-NONDANI AI",
+  "start_url": ".",
+  "display": "standalone",
+  "theme_color": "#1e3a5f",
+  "background_color": "#f8fafc",
+  "description": "IGR Maharashtra governed analytics — offline-capable shell for field officers.",
+  "icons": []
+}

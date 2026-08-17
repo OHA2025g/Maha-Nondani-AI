@@ -1,0 +1,134 @@
+{
+  "project_name": "MAHA-NONDANI AI",
+  "subtitle": "Governed Statewide Decision-Intelligence Platform for Inspector General of Registration (IGR), Government of Maharashtra",
+  "app_type": "dashboard",
+  "archetype": "THE PERFORMANCE PRO / SWISS & HIGH-CONTRAST GOVERNMENT COMMAND CENTER",
+  "theme": {
+    "default_mode": "dark",
+    "supported_modes": ["dark", "light"],
+    "description": "High-density command center aesthetic with authoritative deep blue and gold accents, crisp high-contrast data cards, and official Maharashtra government branding."
+  },
+  "typography": {
+    "heading_font": "Outfit, Cabinet Grotesk, sans-serif",
+    "body_font": "Inter, DM Sans, sans-serif",
+    "mono_font": "JetBrains Mono, Source Code Pro, monospace",
+    "rules": {
+      "h1": "text-3xl sm:text-4xl font-bold tracking-tight text-slate-100",
+      "h2": "text-xl sm:text-2xl font-semibold tracking-tight text-slate-200",
+      "h3": "text-lg font-medium text-slate-300",
+      "metric_value": "font-mono text-2xl sm:text-3xl font-bold tracking-tight",
+      "table_data": "font-mono text-xs sm:text-sm text-slate-300",
+      "label": "uppercase text-[11px] font-semibold tracking-widest text-slate-400"
+    }
+  },
+  "colors": {
+    "primary": "#0F52BA",
+    "primary_hover": "#1D4ED8",
+    "primary_glow": "rgba(15, 82, 186, 0.35)",
+    "gold_accent": "#D4AF37",
+    "saffron_accent": "#EA580C",
+    "background_dark": "#0B132B",
+    "surface_dark": "#1C2541",
+    "surface_card": "#1E293B",
+    "surface_elevated": "#334155",
+    "border_dark": "#2D3748",
+    "border_highlight": "#475569",
+    "text_primary": "#F8FAFC",
+    "text_secondary": "#94A3B8",
+    "text_muted": "#64748B",
+    "status": {
+      "critical_risk": "#EF4444",
+      "high_risk": "#F97316",
+      "medium_risk": "#FBBF24",
+      "low_risk": "#10B981",
+      "neutral_info": "#3B82F6"
+    },
+    "forbidden_colors": ["#1B93A4", "#7351B7"]
+  },
+  "layout": {
+    "header_height": "h-16",
+    "sidebar_width_expanded": "w-72",
+    "sidebar_width_collapsed": "w-20",
+    "grid_gap": "gap-4 md:gap-6",
+    "card_padding": "p-5 md:p-6",
+    "container_padding": "p-4 md:p-8"
+  },
+  "modules": [
+    {
+      "id": "module-1",
+      "title": "IGR Executive Command Centre",
+      "description": "Statewide KPI scorecards, revenue vs target tracker, geographic status heat map, priority executive actions, and system health status strip.",
+      "key_views": ["Statewide KPI Matrix", "District Revenue vs Target Map", "Priority Bottlenecks & Escalations", "System Live Feed"]
+    },
+    {
+      "id": "module-2",
+      "title": "Stamp-Duty Revenue Forecasting & Scenario Planning",
+      "description": "Revenue fan charts, macro driver waterfall analysis, fiscal scenario builder, model accuracy matrix, and early-warning alerts.",
+      "key_views": ["12-Month Revenue Fan Chart", "Driver Waterfall", "Interactive Policy Scenario Studio", "Accuracy & Drift Monitor"]
+    },
+    {
+      "id": "module-3",
+      "title": "Undervaluation & Revenue-Leakage Risk Engine",
+      "description": "Risk heatmaps, risk score distribution, officer review queues, and leakage cause analysis.",
+      "key_views": ["District Risk Heatmap", "Valuation Anomaly Histogram", "SRO Officer Review Queue", "Leakage Mechanism Breakdown"]
+    },
+    {
+      "id": "module-4",
+      "title": "Fraud & Collusion Network Analytics",
+      "description": "Interactive syndicate network graph, Entity 360 profiling, top fraud networks list, and case management workspace.",
+      "key_views": ["Syndicate Network Explorer", "Entity 360 Deep-Dive", "Top Suspicious Clusters", "Investigation Case Workspace"]
+    },
+    {
+      "id": "module-5",
+      "title": "Office Performance & Capacity Optimisation",
+      "description": "SRO capacity map, performance scorecards, citizen queue & waiting analytics, demand forecasting, and staffing re-allocation simulator.",
+      "key_views": ["360+ SRO Capacity Map", "Sub-Registrar Scorecard", "Token & Waiting Queue Analytics", "Staffing Re-allocation Optimizer"]
+    },
+    {
+      "id": "module-6",
+      "title": "Refund & Adjudication Analytics",
+      "description": "Refund pendency map, aging stacks, SLA breach alerts, and financial disbursement funnel.",
+      "key_views": ["Pendency Map", "Refund Aging Stack", "SLA Breach Risk Monitor", "Adjudication Financial Funnel"]
+    },
+    {
+      "id": "module-7",
+      "title": "Citizen Journey & Experience Analytics",
+      "description": "Registration funnel conversion, friction heatmap, CSAT & sentiment trends, and grievance call driver report.",
+      "key_views": ["Citizen Journey Funnel", "Step-Wise Friction Heatmap", "District CSAT Trends", "Grievance Driver Matrix"]
+    },
+    {
+      "id": "module-8",
+      "title": "Property Market Intelligence & ASR Decision-Support",
+      "description": "GIS property market explorer, comparable property sales valuation, and Annual Statement of Rates (ASR) revision simulator.",
+      "key_views": ["GIS Market Explorer", "Comparable Valuation Engine", "ASR Rate Impact Simulator", "Zonal Growth Index"]
+    }
+  ],
+  "components_strategy": {
+    "auth": "JWT Simulation with pre-configured Gov Roles: IGR-HQ (Super Admin), DIG (Division Inspector), JDR (Joint District Registrar), SRO (Sub-Registrar Officer).",
+    "copilot": "Floating AI Copilot Panel ('Maha-Nondani Copilot') accessible from all views, powered by contextual awareness of the active module and government rules.",
+    "charts": "Recharts with dark/light themes, customized tooltips, responsive containers, and subtle gradient fills.",
+    "network_graph": "Custom interactive SVG / Canvas force-directed graph node explorer with zoom, pan, and node detail sidebar for Fraud Networks.",
+    "gis_map": "Interactive SVG/Canvas map of Maharashtra districts (Mumbai, Pune, Thane, Nagpur, Nashik, Chhatrapati Sambhajinagar, Solapur, Amravati) with heat gradient toggles.",
+    "testing_attributes": "All interactive elements (buttons, inputs, tabs, filter dropdowns, table rows, modal triggers) MUST contain descriptive 'data-testid' attributes."
+  },
+  "image_urls": {
+    "maharashtra_emblem": "https://images.unsplash.com/photo-1630245505296-f04085fb9b0d?crop=entropy&cs=srgb&fm=jpg&q=85",
+    "gov_hq_building": "https://images.unsplash.com/photo-1699041662600-2235d20d2445?crop=entropy&cs=srgb&fm=jpg&q=85",
+    "gis_dark_map": "https://images.unsplash.com/photo-1586449480537-3a22cf98b04c?crop=entropy&cs=srgb&fm=jpg&q=85",
+    "command_dashboard": "https://images.unsplash.com/photo-1555371363-27a37f8e8c46?crop=entropy&cs=srgb&fm=jpg&q=85"
+  },
+  "instructions_to_main_agent": [
+    "1. Ensure all 8 core modules specified in the requirement are fully accessible from the primary sidebar navigation.",
+    "2. Implement role switching (IGR-HQ, DIG, JDR, SRO) in the top bar to demonstrate role-based access control and data filtering.",
+    "3. Build realistic seeded data for Maharashtra districts (Mumbai City, Mumbai Suburban, Pune, Thane, Nagpur, Nashik, Chhatrapati Sambhajinagar, etc.) with real property registration metrics, stamp duty revenue figures (in ₹ Crores), and office codes.",
+    "4. Include an interactive AI Copilot drawer ('Maha-Nondani Assistant') offering natural language query processing, automated risk summaries, and instant report generation.",
+    "5. Use dense dashboard cards with clear visual hierarchy, metric trend indicators (↑ / ↓), status badges, and export buttons (CSV/PDF simulation).",
+    "6. Apply 'data-testid' attributes to all key components to meet testability requirements."
+  ],
+  "UNIVERSAL GUIDELINES FOR MAIN AGENT": {
+    "no_transparent_overlays": "Never use fully transparent backgrounds for dropdowns, popovers, or floating headers. Always apply backdrop blur with 80%+ solid color opacity.",
+    "data_testid_rule": "Every button, input, tab, table row, card link, and filter control MUST include a kebab-case data-testid.",
+    "font_family_rule": "Do not default to generic Inter for main headings; use Outfit / Cabinet Grotesk for executive appeal.",
+    "spacing_rule": "Maintain generous padding inside cards (p-5 to p-6) to avoid text collision with borders."
+  }
+}
