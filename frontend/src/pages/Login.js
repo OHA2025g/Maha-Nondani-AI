@@ -7,7 +7,7 @@ import { ShieldCheck, Loader2 } from "lucide-react";
 import ThemeToggle from "../components/ThemeToggle";
 
 const DEMO = [
-  ["IGR-HQ", "admin@maha-nondani.gov.in", "Admin@123"],
+  ["IGR-HQ", "admin@maha-nondani.gov.in", "Admin@1221"],
   ["DIG", "dig@maha-nondani.gov.in", "Dig@123"],
   ["JDR", "jdr@maha-nondani.gov.in", "Jdr@123"],
   ["SRO", "sro@maha-nondani.gov.in", "Sro@123"],

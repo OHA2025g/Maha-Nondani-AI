@@ -18,7 +18,7 @@ docker compose up -d --build
 Ports `13000` / `18000` avoid clashes with other local stacks on `3000` / `8000`.
 
 ### Demo login
-- HQ: `admin@maha-nondani.gov.in` / `Admin@123` (MFA `123456` if prompted)
+- HQ: `admin@maha-nondani.gov.in` / `Admin@1221` (MFA `123456` if prompted)
 - DIG: `dig@maha-nondani.gov.in` / `Dig@123`
 - SRO: `sro@maha-nondani.gov.in` / `Sro@123`
 

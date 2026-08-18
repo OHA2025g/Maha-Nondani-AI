@@ -8,7 +8,7 @@ BASE = "http://127.0.0.1:18000"
 
 def login():
     r = httpx.post(f"{BASE}/api/auth/login", json={
-        "email": "admin@maha-nondani.gov.in", "password": "Admin@123",
+        "email": "admin@maha-nondani.gov.in", "password": "Admin@1221",
     }, timeout=30).json()
     if r.get("mfa_required"):
         r = httpx.post(f"{BASE}/api/admin/auth/mfa/verify", json={
