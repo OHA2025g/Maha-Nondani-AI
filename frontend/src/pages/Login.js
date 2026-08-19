@@ -3,12 +3,18 @@ import { useNavigate } from "react-router-dom";
 import { useAuth, formatApiErrorDetail } from "../context/AuthContext";
 import api from "../lib/api";
 import { ROLES } from "../lib/modules";
+import { homePathForRole } from "../lib/homePath";
 import { ShieldCheck, Loader2 } from "lucide-react";
 import ThemeToggle from "../components/ThemeToggle";
 
 const DEMO = [
   ["IGR-HQ", "admin@maha-nondani.gov.in", "Admin@1221"],
-  ["DIG", "dig@maha-nondani.gov.in", "Dig@123"],
+  ["DIG Pune", "dig@maha-nondani.gov.in", "Dig@123"],
+  ["DIG Konkan", "dig.konkan@maha-nondani.gov.in", "Dig@123"],
+  ["DIG Nashik", "dig.nashik@maha-nondani.gov.in", "Dig@123"],
+  ["DIG CSM", "dig.chhatrapati@maha-nondani.gov.in", "Dig@123"],
+  ["DIG Amravati", "dig.amravati@maha-nondani.gov.in", "Dig@123"],
+  ["DIG Nagpur", "dig.nagpur@maha-nondani.gov.in", "Dig@123"],
   ["JDR", "jdr@maha-nondani.gov.in", "Jdr@123"],
   ["SRO", "sro@maha-nondani.gov.in", "Sro@123"],
 ];
@@ -42,8 +48,8 @@ export default function Login() {
       }
       if (mode === "login") {
         if (mfaToken) {
-          await login(form.email, form.password, form.mfa, mfaToken);
-          nav("/");
+          const u = await login(form.email, form.password, form.mfa, mfaToken);
+          nav(homePathForRole(u?.role));
           return;
         }
         const res = await login(form.email, form.password);
@@ -52,10 +58,10 @@ export default function Login() {
           setInfo(res.message || "Enter MFA code");
           return;
         }
-        nav("/");
+        nav(homePathForRole(res?.role));
       } else {
-        await register(form);
-        nav("/");
+        const u = await register(form);
+        nav(homePathForRole(u?.role));
       }
     } catch (e) {
       setErr(formatApiErrorDetail(e.response?.data?.detail) || e.message);
@@ -95,10 +101,10 @@ export default function Login() {
               <input className="input-dark w-full px-3 py-2.5 text-sm" placeholder="Full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
             )}
             {(mode === "login" || mode === "register" || mode === "forgot") && (
-              <input className="input-dark w-full px-3 py-2.5 text-sm" placeholder="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+              <input className="input-dark w-full px-3 py-2.5 text-sm" placeholder="Email" type="email" data-testid="login-email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
             )}
             {(mode === "login" || mode === "register") && !mfaToken && (
-              <input className="input-dark w-full px-3 py-2.5 text-sm" placeholder="Password" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+              <input className="input-dark w-full px-3 py-2.5 text-sm" placeholder="Password" type="password" data-testid="login-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
             )}
             {mfaToken && mode === "login" && (
               <input className="input-dark w-full px-3 py-2.5 text-sm" placeholder="MFA code (sandbox: 123456)" value={form.mfa} onChange={(e) => setForm({ ...form, mfa: e.target.value })} required />

@@ -64,7 +64,10 @@
     "start": "craco start",
     "build": "craco build",
     "test": "craco test",
-    "a11y": "node scripts/a11y-smoke.js"
+    "a11y": "node scripts/a11y-smoke.js",
+    "viz:palette": "node scripts/validate-palette.js",
+    "e2e": "playwright test",
+    "e2e:path": "playwright test e2e/03-metric-path.spec.js e2e/04-rbac-jwt.spec.js e2e/05-metric-case-evidence.spec.js"
   },
   "browserslist": {
     "production": [
@@ -82,6 +85,10 @@
     "@babel/plugin-proposal-private-property-in-object": "7.21.11",
     "@craco/craco": "7.1.0",
     "@eslint/js": "9.23.0",
+    "@playwright/test": "1.55.0",
+    "@testing-library/dom": "10.4.0",
+    "@testing-library/jest-dom": "6.6.3",
+    "@testing-library/react": "16.2.0",
     "@types/lodash": "4.17.24",
     "autoprefixer": "10.4.20",
     "dotenv": "16.4.5",

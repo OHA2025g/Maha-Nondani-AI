@@ -1,0 +1,50 @@
+name: kpi-registry
+on:
+  push:
+    paths:
+      - "backend/metrics.py"
+      - "backend/metric_registry.py"
+      - "backend/metric_validate.py"
+      - "backend/metric_intel.py"
+      - "backend/metric_service.py"
+      - "backend/metric_query.py"
+      - "backend/metric_errors.py"
+      - "backend/semantic/**"
+      - "backend/config/**"
+      - "backend/test_metric_registry.py"
+      - "backend/test_semantic_layer.py"
+      - "backend/test_metric_service.py"
+      - "docs/kpi-intelligence/dashboard_metric_inventory.json"
+      - "frontend/src/lib/metricLinks.js"
+  pull_request:
+    paths:
+      - "backend/metrics.py"
+      - "backend/metric_registry.py"
+      - "backend/metric_validate.py"
+      - "backend/metric_intel.py"
+      - "backend/metric_service.py"
+      - "backend/metric_query.py"
+      - "backend/metric_errors.py"
+      - "backend/semantic/**"
+      - "backend/config/**"
+      - "backend/test_metric_registry.py"
+      - "backend/test_semantic_layer.py"
+      - "backend/test_metric_service.py"
+      - "docs/kpi-intelligence/dashboard_metric_inventory.json"
+      - "frontend/src/lib/metricLinks.js"
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - run: python -m pytest test_metric_registry.py test_semantic_layer.py test_metric_service.py -q --tb=short
+        env:
+          MONGO_URL: mongodb://127.0.0.1:27017
+          DB_NAME: maha_test

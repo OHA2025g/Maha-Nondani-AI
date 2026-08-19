@@ -4,11 +4,32 @@ import api from "../lib/api";
 import { MODULES, isExecutivePath } from "../lib/modules";
 import { Sparkles, X, Send, Loader2 } from "lucide-react";
 
-const SUGGESTIONS = [
+const HQ_SUGGESTIONS = [
   "Which division needs urgent revenue attention?",
   "Summarise the top 3 undervaluation risks.",
   "What is driving refund SLA breaches?",
   "Recommend staffing actions for overloaded SROs.",
+];
+
+const DIVISION_SUGGESTIONS = [
+  "Which district in this division is furthest from target?",
+  "Which SROs in this division are overloaded?",
+  "Summarise pendency and SLA for my division.",
+  "Which JDR actions should I assign this week?",
+];
+
+const DISTRICT_SUGGESTIONS = [
+  "Which SROs in this district are overloaded?",
+  "Summarise pendency and SLA for my district.",
+  "Which actions should I assign to SROs this week?",
+  "What is driving wait time at my offices?",
+];
+
+const SRO_SUGGESTIONS = [
+  "What is driving wait time at my office?",
+  "Summarise pendency and SLA for this SRO.",
+  "Which actions should I take this week?",
+  "How is utilisation versus capacity at my office?",
 ];
 
 export default function Copilot() {
@@ -19,6 +40,10 @@ export default function Copilot() {
   const [loading, setLoading] = useState(false);
   const endRef = useRef(null);
 
+  const divisionHome = loc.pathname === "/division" || loc.pathname.startsWith("/division/");
+  const districtHome = loc.pathname === "/district" || loc.pathname.startsWith("/district/");
+  const sroHome = loc.pathname === "/sro" || loc.pathname.startsWith("/sro/");
+  const suggestions = sroHome ? SRO_SUGGESTIONS : (districtHome ? DISTRICT_SUGGESTIONS : (divisionHome ? DIVISION_SUGGESTIONS : HQ_SUGGESTIONS));
   const [playbooks, setPlaybooks] = useState([]);
 
   const mod = isExecutivePath(loc.pathname)
@@ -47,7 +72,12 @@ export default function Copilot() {
     setLoading(true);
     try {
       const lang = localStorage.getItem("mn_lang") || "en";
-      const { data } = await api.post("/copilot/chat", { message: q, module: mod.key, lang });
+      const { data } = await api.post("/copilot/chat", {
+        message: q,
+        module: mod.key,
+        lang,
+        geo_level: sroHome ? "sro" : (districtHome ? "district" : (divisionHome ? "division" : undefined)),
+      });
       setMsgs((m) => [...m, {
         role: "ai",
         text: data.reply,
@@ -103,7 +133,7 @@ export default function Copilot() {
                       className="w-full text-left text-xs px-3 py-2 rounded-lg border border-[var(--border)] text-[var(--text-2)] hover:border-[var(--primary)] hover:text-[var(--text)] transition-all">
                       Summarise this dashboard
                     </button>
-                    {(playbooks.length ? playbooks : SUGGESTIONS).map((s, i) => (
+                    {(playbooks.length ? playbooks : suggestions).map((s, i) => (
                       <button key={i} data-testid={`copilot-suggest-${i}`} onClick={() => send(s)}
                         className="w-full text-left text-xs px-3 py-2 rounded-lg border border-[var(--border)] text-[var(--text-2)] hover:border-[var(--primary)] hover:text-[var(--text)] transition-all">
                         {s}

@@ -1,14 +1,15 @@
 import React, { useState } from "react";
-import {
-  ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
-  BarChart, Bar, Cell,
-} from "recharts";
 import api from "../lib/api";
 import useFetch from "../lib/useFetch";
-import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, DataTable, ExportBtn, CHART, tooltipStyle } from "../components/kit";
+import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, DataTable, ExportBtn, CHART } from "../components/kit";
 import { fmtNum, fmtPct } from "../lib/api";
 import MaharashtraMap from "../components/MaharashtraMap";
 import NetworkGraph from "../components/NetworkGraph";
+import { useMetricHref } from "../lib/metricLinks";
+import RankedBar from "@/components/viz/RankedBar";
+import Timeline from "@/components/viz/Timeline";
+import CatBar from "@/components/viz/CatBar";
+import TrendChart from "@/components/viz/TrendChart";
 
 const TABS = [
   { id: "overview", label: "Executive Overview" },
@@ -18,6 +19,7 @@ const TABS = [
 ];
 
 export default function Fraud() {
+  const metricHref = useMetricHref();
   const { data, loading, error, refetch } = useFetch("/fraud/overview");
   const [tab, setTab] = useState("overview");
   const [net, setNet] = useState(null);
@@ -46,14 +48,14 @@ export default function Fraud() {
         actions={<ExportBtn />} />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
-        <KpiCard testid="fd-leads" label="Active Network Leads" value={fmtNum(k.active_leads)} sub="under review" accent={CHART.primary} />
-        <KpiCard testid="fd-critical" label="Critical Networks" value={fmtNum(k.critical)} sub="highest severity" accent={CHART.red} />
-        <KpiCard testid="fd-cross" label="Cross-District" value={fmtNum(k.cross_district)} sub="multi-jurisdiction" accent={CHART.saffron} />
-        <KpiCard testid="fd-exposure" label="Potential Exposure" value={"₹" + k.exposure_cr + " Cr"} sub="revenue at risk" accent={CHART.gold} />
-        <KpiCard testid="fd-parties" label="Parties Connected" value={fmtNum(k.parties_connected)} sub="in graph" />
-        <KpiCard testid="fd-props" label="Properties Connected" value={fmtNum(k.properties_connected)} sub="in graph" accent={CHART.teal} />
-        <KpiCard testid="fd-conv" label="Conversion Rate" value={fmtPct(k.conversion_rate)} sub="leads → cases" trend={3.5} accent={CHART.green} />
-        <KpiCard testid="fd-fnr" label="False-Network Rate" value={fmtPct(k.false_network_rate)} sub="lower is better" trend={-2.1} />
+        <KpiCard testid="fd-leads" label="Active Network Leads" value={fmtNum(k.active_leads)} sub="under review" accent={CHART.primary} href={metricHref("NW-01")} />
+        <KpiCard testid="fd-critical" label="Critical Networks" value={fmtNum(k.critical)} sub="highest severity" accent={CHART.red} href={metricHref("NW-02")} />
+        <KpiCard testid="fd-cross" label="Cross-District" value={fmtNum(k.cross_district)} sub="multi-jurisdiction" accent={CHART.saffron} href={metricHref("NW-05")} />
+        <KpiCard testid="fd-exposure" label="Potential Exposure" value={"₹" + k.exposure_cr + " Cr"} sub="revenue at risk" accent={CHART.gold} href={metricHref("NW-07")} />
+        <KpiCard testid="fd-parties" label="Parties Connected" value={fmtNum(k.parties_connected)} sub="in graph" href={metricHref("NW-03")} />
+        <KpiCard testid="fd-props" label="Properties Connected" value={fmtNum(k.properties_connected)} sub="in graph" accent={CHART.teal} href={metricHref("NW-03")} />
+        <KpiCard testid="fd-conv" label="Conversion Rate" value={fmtPct(k.conversion_rate)} sub="leads → cases" trend={3.5} accent={CHART.green} href={metricHref("NW-08")} />
+        <KpiCard testid="fd-fnr" label="False-Network Rate" value={fmtPct(k.false_network_rate)} sub="lower is better" trend={-2.1} href={metricHref("NW-06")} />
       </div>
 
       <TabNav tabs={TABS} active={tab} onChange={setTab} testid="fraud-tabs" />
@@ -69,48 +71,58 @@ export default function Fraud() {
               scale={[[0, "#DBEAFE"], [1, "#FBBF24"], [2, "#F97316"], [3, "#EF4444"]]}
             />
           </Panel>
-          <Panel testid="fraud-drivers" title="Risk Driver Composition" subtitle="Contribution to network risk">
-            <ResponsiveContainer width="100%" height={340}>
-              <BarChart data={data.drivers} layout="vertical" margin={{ left: 20 }}>
-                <CartesianGrid stroke={CHART.grid} horizontal={false} />
-                <XAxis type="number" stroke={CHART.axis} fontSize={11} tickLine={false} />
-                <YAxis type="category" dataKey="name" stroke={CHART.axis} fontSize={10} width={130} tickLine={false} axisLine={false} />
-                <Tooltip {...tooltipStyle} />
-                <Bar dataKey="value" radius={[0, 6, 6, 0]}>
-                  {data.drivers.map((d, i) => <Cell key={i} fill={CHART.series[i % 7]} />)}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </Panel>
-          <Panel testid="fraud-trend" className="lg:col-span-3" title="Leads vs Confirmed Trend" subtitle="Monthly detection & confirmation">
-            <ResponsiveContainer width="100%" height={260}>
-              <LineChart data={data.trend} margin={{ left: -10, right: 10 }}>
-                <CartesianGrid stroke={CHART.grid} vertical={false} />
-                <XAxis dataKey="month" stroke={CHART.axis} fontSize={11} tickLine={false} />
-                <YAxis stroke={CHART.axis} fontSize={11} tickLine={false} axisLine={false} />
-                <Tooltip {...tooltipStyle} />
-                <Line type="monotone" dataKey="leads" stroke={CHART.primary} strokeWidth={2.5} dot={false} name="Leads" />
-                <Line type="monotone" dataKey="confirmed" stroke={CHART.red} strokeWidth={2.5} dot={false} name="Confirmed" />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </Panel>
+          <CatBar
+            testid="fraud-drivers"
+            title="Risk Driver Composition"
+            subtitle="Contribution to network risk"
+            ariaLabel="Fraud risk drivers"
+            rows={data.drivers}
+            nameKey="name"
+            valueKey="value"
+            layout="vertical"
+            height={340}
+            yAxisWidth={130}
+          />
+          <TrendChart
+            testid="fraud-trend"
+            className="lg:col-span-3"
+            title="Leads vs Confirmed Trend"
+            subtitle="Monthly detection & confirmation"
+            ariaLabel="Leads versus confirmed trend"
+            rows={data.trend}
+            xKey="month"
+            height={260}
+            series={[
+              { key: "leads", type: "line", name: "Leads" },
+              { key: "confirmed", type: "line", name: "Confirmed" },
+            ]}
+          />
         </div>
       )}
 
       {tab === "networks" && (
         <Panel testid="top-networks" title="Top Suspicious Networks" subtitle="Click a network to open the graph explorer" className="fade-up">
-          <DataTable testid="networks-table" rowKey="network_id" onRow={openNetwork} columns={[
-            { key: "network_id", label: "Network" },
-            { key: "name", label: "Name" },
-            { key: "district", label: "District" },
-            { key: "severity", label: "Severity", render: (r) => <Badge status={r.severity} /> },
-            { key: "risk_score", label: "Risk", render: (r) => <span className="font-bold" style={{ color: r.risk_score >= 80 ? "#EF4444" : "#F97316" }}>{r.risk_score}</span> },
-            { key: "parties", label: "Parties" },
-            { key: "properties", label: "Props" },
-            { key: "exposure_lakh", label: "Exposure ₹L", render: (r) => fmtNum(r.exposure_lakh) },
-            { key: "status", label: "Status", render: (r) => <Badge status={r.status} /> },
-          ]} rows={data.top_networks} />
+          <RankedBar
+            framed={false}
+            testid="networks-risk-summary"
+            ariaLabel="Top networks by risk score"
+            rows={(data.top_networks || []).slice(0, 8).map((r) => ({
+              name: r.name || r.network_id, value: r.risk_score,
+            }))}
+          />
+          <div className="mt-4">
+            <DataTable testid="networks-table" rowKey="network_id" onRow={openNetwork} columns={[
+              { key: "network_id", label: "Network" },
+              { key: "name", label: "Name" },
+              { key: "district", label: "District" },
+              { key: "severity", label: "Severity", render: (r) => <Badge status={r.severity} /> },
+              { key: "risk_score", label: "Risk", render: (r) => <span className="font-bold" style={{ color: r.risk_score >= 80 ? "#EF4444" : "#F97316" }}>{r.risk_score}</span> },
+              { key: "parties", label: "Parties" },
+              { key: "properties", label: "Props" },
+              { key: "exposure_lakh", label: "Exposure ₹L", render: (r) => fmtNum(r.exposure_lakh) },
+              { key: "status", label: "Status", render: (r) => <Badge status={r.status} /> },
+            ]} rows={data.top_networks} />
+          </div>
         </Panel>
       )}
 
@@ -148,10 +160,24 @@ export default function Fraud() {
             <div className="text-sm space-y-2">
               <div>ID: {entity.entity_id} · Risk {entity.risk_score}</div>
               <div>Networks: {entity.linked_networks} · Properties: {entity.properties} · Txns: {entity.transactions}</div>
-              <DataTable rowKey="ts" rows={entity.timeline || []} columns={[
-                { key: "ts", label: "When" },
-                { key: "event", label: "Event" },
-              ]} />
+              <Timeline
+                testid="entity-timeline"
+                title="Entity timeline"
+                ariaLabel="Entity event timeline"
+                rows={(entity.timeline || []).map((e) => ({
+                  date: e.ts, name: e.event, event: e.event, ts: e.ts,
+                }))}
+                dateKey="date"
+                nameKey="name"
+                table={{
+                  rowKey: "ts",
+                  rows: entity.timeline || [],
+                  columns: [
+                    { key: "ts", label: "When" },
+                    { key: "event", label: "Event" },
+                  ],
+                }}
+              />
             </div>
           )}
         </Panel>

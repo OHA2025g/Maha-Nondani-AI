@@ -1,14 +1,15 @@
 import React, { useState } from "react";
-import {
-  ResponsiveContainer, ScatterChart, Scatter, XAxis, YAxis, CartesianGrid, Tooltip, ZAxis,
-  LineChart, Line, Cell,
-} from "recharts";
 import api from "../lib/api";
 import useFetch from "../lib/useFetch";
-import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, DataTable, ExportBtn, CHART, tooltipStyle } from "../components/kit";
+import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, DataTable, ExportBtn, CHART } from "../components/kit";
 import { fmtNum, fmtPct } from "../lib/api";
 import MaharashtraMap from "../components/MaharashtraMap";
 import { ArrowRight } from "lucide-react";
+import { useMetricHref } from "../lib/metricLinks";
+import RankedBar from "@/components/viz/RankedBar";
+import Donut from "@/components/viz/Donut";
+import TrendChart from "@/components/viz/TrendChart";
+import ScatterPlot from "@/components/viz/ScatterPlot";
 
 const TABS = [
   { id: "overview", label: "Market Overview" },
@@ -19,6 +20,7 @@ const TABS = [
 ];
 
 export default function Asr() {
+  const metricHref = useMetricHref();
   const { data, loading, error, refetch } = useFetch("/asr/overview");
   const { data: zones } = useFetch("/asr/zones");
   const { data: proposals } = useFetch("/wave/asr/proposals");
@@ -47,14 +49,14 @@ export default function Asr() {
         actions={<ExportBtn />} />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
-        <KpiCard testid="as-zones" label="ASR Zones" value={fmtNum(k.total_zones)} sub="monitored" accent={CHART.primary} />
-        <KpiCard testid="as-div" label="Avg Market Divergence" value={fmtPct(k.avg_divergence)} sub="market vs ASR" accent={CHART.saffron} />
-        <KpiCard testid="as-up" label="Revise Up" value={fmtNum(k.revise_up)} sub="under-priced zones" accent={CHART.red} />
-        <KpiCard testid="as-down" label="Revise Down" value={fmtNum(k.revise_down)} sub="over-priced zones" accent={CHART.primary} />
-        <KpiCard testid="as-appr" label="Avg Appreciation" value={fmtPct(k.avg_appreciation)} sub="1-year" trend={k.avg_appreciation} accent={CHART.green} />
-        <KpiCard testid="as-txn" label="Total Transactions" value={fmtNum(k.total_transactions)} sub="market evidence" />
-        <KpiCard testid="as-conf" label="Avg Confidence" value={fmtPct(k.avg_confidence)} sub="model quality" accent={CHART.gold} />
-        <KpiCard testid="as-zonecount" label="Zone Register" value={fmtNum(zones?.length || 0)} sub="all zones" accent={CHART.teal} />
+        <KpiCard testid="as-zones" label="ASR Zones" value={fmtNum(k.total_zones)} sub="monitored" accent={CHART.primary} href={metricHref("AREA-04")} />
+        <KpiCard testid="as-div" label="Avg Market Divergence" value={fmtPct(k.avg_divergence)} sub="market vs ASR" accent={CHART.saffron} href={metricHref("ZONE-02")} />
+        <KpiCard testid="as-up" label="Revise Up" value={fmtNum(k.revise_up)} sub="under-priced zones" accent={CHART.red} href={metricHref("ZONE-02")} />
+        <KpiCard testid="as-down" label="Revise Down" value={fmtNum(k.revise_down)} sub="over-priced zones" accent={CHART.primary} href={metricHref("PEER-03")} />
+        <KpiCard testid="as-appr" label="Avg Appreciation" value={fmtPct(k.avg_appreciation)} sub="1-year" trend={k.avg_appreciation} accent={CHART.green} href={metricHref("AREA-04")} />
+        <KpiCard testid="as-txn" label="Total Transactions" value={fmtNum(k.total_transactions)} sub="market evidence" href={metricHref("REG-01")} />
+        <KpiCard testid="as-conf" label="Avg Confidence" value={fmtPct(k.avg_confidence)} sub="model quality" accent={CHART.gold} href={metricHref("PEER-03")} />
+        <KpiCard testid="as-zonecount" label="Zone Register" value={fmtNum(zones?.length || 0)} sub="all zones" accent={CHART.teal} href={metricHref("AREA-04")} />
       </div>
 
       <TabNav tabs={TABS} active={tab} onChange={setTab} testid="asr-tabs" />
@@ -70,42 +72,47 @@ export default function Asr() {
               scale={[[-20, "#3B82F6"], [0, "#10B981"], [25, "#FBBF24"], [50, "#EF4444"]]}
             />
           </Panel>
-          <Panel testid="appreciation-trend" title="Zonal Growth Index" subtitle="12-month price appreciation">
-            <ResponsiveContainer width="100%" height={340}>
-              <LineChart data={data.appreciation} margin={{ left: -10, right: 10 }}>
-                <CartesianGrid stroke={CHART.grid} vertical={false} />
-                <XAxis dataKey="month" stroke={CHART.axis} fontSize={11} tickLine={false} />
-                <YAxis stroke={CHART.axis} fontSize={11} tickLine={false} axisLine={false} domain={["auto", "auto"]} />
-                <Tooltip {...tooltipStyle} />
-                <Line type="monotone" dataKey="index" stroke={CHART.gold} strokeWidth={2.5} dot={false} name="Index" />
-              </LineChart>
-            </ResponsiveContainer>
-          </Panel>
+          <TrendChart
+            testid="appreciation-trend"
+            title="Zonal Growth Index"
+            subtitle="12-month price appreciation"
+            ariaLabel="Zonal growth index"
+            rows={data.appreciation}
+            xKey="month"
+            height={340}
+            series={[{ key: "index", type: "line", name: "Index" }]}
+          />
         </div>
       )}
 
       {tab === "valuation" && (
-        <Panel testid="valuation-scatter" title="Declared/ASR vs Market Value" subtitle="Each point is a zone · higher above line = larger under-valuation" className="fade-up">
-          <ResponsiveContainer width="100%" height={420}>
-            <ScatterChart margin={{ left: 10, right: 20, top: 10 }}>
-              <CartesianGrid stroke={CHART.grid} />
-              <XAxis type="number" dataKey="asr" name="ASR Rate" stroke={CHART.axis} fontSize={11} tickLine={false}
-                label={{ value: "Current ASR (₹/m²)", position: "insideBottom", offset: -5, fill: CHART.axis, fontSize: 11 }} />
-              <YAxis type="number" dataKey="market" name="Market Rate" stroke={CHART.axis} fontSize={11} tickLine={false}
-                label={{ value: "Market Rate (₹/m²)", angle: -90, position: "insideLeft", fill: CHART.axis, fontSize: 11 }} />
-              <ZAxis type="number" dataKey="transactions" range={[40, 400]} />
-              <Tooltip {...tooltipStyle} cursor={{ strokeDasharray: "3 3" }} />
-              <Scatter data={data.scatter}>
-                {data.scatter.map((d, i) => <Cell key={i} fill={d.divergence > 25 ? "#EF4444" : d.divergence < -12 ? "#3B82F6" : "#10B981"} />)}
-              </Scatter>
-            </ScatterChart>
-          </ResponsiveContainer>
-        </Panel>
+        <ScatterPlot
+          testid="valuation-scatter"
+          title="Declared/ASR vs Market Value"
+          subtitle="Each point is a zone · higher above line = larger under-valuation"
+          ariaLabel="ASR versus market scatter"
+          rows={data.scatter}
+          xKey="asr"
+          yKey="market"
+          zKey="transactions"
+          nameKey="zone"
+          xName="ASR Rate"
+          yName="Market Rate"
+          height={420}
+        />
       )}
 
       {tab === "zones" && (
         <Panel testid="zone-explorer" title="ASR Zone Explorer" subtitle="Sorted by divergence — review priority" className="fade-up">
-          <div className="max-h-[540px] overflow-y-auto scroll-thin">
+          <RankedBar
+            framed={false}
+            testid="zones-div-summary"
+            ariaLabel="Zones by absolute divergence"
+            rows={(zones || []).slice(0, 8).map((z) => ({
+              name: z.zone_code, value: Math.abs(Number(z.divergence_pct) || 0),
+            }))}
+          />
+          <div className="max-h-[540px] overflow-y-auto scroll-thin mt-4">
             <DataTable testid="zones-table" rowKey="id" columns={[
               { key: "zone_code", label: "Zone" }, { key: "district", label: "District" },
               { key: "current_asr", label: "ASR ₹/m²", render: (r) => fmtNum(r.current_asr) },
@@ -173,12 +180,24 @@ export default function Asr() {
             ]} />
           </Panel>
           <Panel title="Public objections" subtitle="Citizen identifiers redacted">
+            <Donut
+              framed={false}
+              testid="objections-status"
+              ariaLabel="Objections by status"
+              rows={Object.entries((objections?.objections || []).reduce((acc, o) => {
+                const k = o.status || "Unknown";
+                acc[k] = (acc[k] || 0) + 1;
+                return acc;
+              }, {})).map(([name, value]) => ({ name, value }))}
+            />
+            <div className="mt-4">
             <DataTable rowKey="id" rows={objections?.objections || []} columns={[
               { key: "id", label: "ID" },
               { key: "zone", label: "Zone" },
               { key: "status", label: "Status" },
               { key: "summary", label: "Summary" },
             ]} />
+            </div>
           </Panel>
         </div>
       )}

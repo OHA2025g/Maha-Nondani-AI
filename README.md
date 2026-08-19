@@ -26,3 +26,8 @@ Ports `13000` / `18000` avoid clashes with other local stacks on `3000` / `8000`
 docker compose logs -f backend
 docker compose down
 ```
+
+## KPI Intelligence
+
+Governed metrics open from dashboard cards at `/metrics/:metricId` (one page, registry-driven). See `docs/kpi-intelligence/README.md` and `docs/kpi-intelligence/DEVELOPER_GUIDE.md`.
+

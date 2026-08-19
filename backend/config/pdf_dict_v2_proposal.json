@@ -1,0 +1,146 @@
+{
+  "status": {
+    "live": "pdf-dict-v1",
+    "v2_signed": false,
+    "v2_version": "pdf-dict-v2",
+    "v2_new_id_required": 7,
+    "v2_named_but_not_allocated": [
+      "PAY-06"
+    ],
+    "note": "pdf-dict-v2 is unsigned. Live IDs stay pdf-dict-v1. Do not add proposed IDs to the catalog until product sign-off and a certify freeze."
+  },
+  "rows": [
+    {
+      "current_id": "PAY-01",
+      "proposed_id": "PAY-06",
+      "proposed_id_note": "PAY-06 (not allocated \u2014 requires dictionary bump)",
+      "status": "unsigned_not_allocated",
+      "collision_status": "governed_conflict",
+      "canonical_decision": "Retain catalog Challans Generated (count) as PAY-01. MIS amount remains a related display (`challan_cr`) until pdf-dict-v2.",
+      "catalog_sense": {
+        "source": "backend/metrics.py",
+        "meaning": "Challans Generated",
+        "unit": "count",
+        "formula": "Count(challans)"
+      },
+      "conflicting_sense": {
+        "source": "backend/mis.py",
+        "meaning": "Challan vs defaced (amount)",
+        "unit": "\u20b9 Cr",
+        "formula": "_cr(challan)"
+      },
+      "activate_in_catalog": false
+    },
+    {
+      "current_id": "PEN-07",
+      "proposed_id": null,
+      "proposed_id_note": "not allocated",
+      "status": "unsigned_not_allocated",
+      "collision_status": "semantic_gap",
+      "canonical_decision": "PEN-07 remains refund case count. Amount cards are nearest-family aliases with semantic_gap.",
+      "catalog_sense": {
+        "source": "backend/metrics.py",
+        "meaning": "Refund Pendency count",
+        "unit": "count"
+      },
+      "conflicting_sense": {
+        "source": "frontend Refund.js",
+        "meaning": "pending_cases, pending_amount_cr, approved_unpaid_cr, register",
+        "unit": "count and \u20b9 Cr"
+      },
+      "activate_in_catalog": false
+    },
+    {
+      "current_id": "ZONE-02",
+      "proposed_id": null,
+      "proposed_id_note": "not allocated",
+      "status": "unsigned_not_allocated",
+      "collision_status": "semantic_gap",
+      "canonical_decision": "Retain catalog ratio. Dashboard bindings are nearest-family aliases.",
+      "catalog_sense": {
+        "source": "backend/metrics.py",
+        "meaning": "Zones with Evidence (ratio)"
+      },
+      "conflicting_sense": {
+        "source": "frontend Asr.js",
+        "meaning": "avg_divergence % and revise_up count"
+      },
+      "activate_in_catalog": false
+    },
+    {
+      "current_id": "CAP-07",
+      "proposed_id": null,
+      "proposed_id_note": "not allocated",
+      "status": "unsigned_not_allocated",
+      "collision_status": "semantic_gap",
+      "canonical_decision": "Retain catalog office score. total_sros is a nearest alias with semantic_gap (not an office-count KPI in the PDF dictionary).",
+      "catalog_sense": {
+        "source": "backend/metrics.py",
+        "meaning": "Office Score 0-100"
+      },
+      "conflicting_sense": {
+        "source": "Office.js total_sros",
+        "meaning": "Active SRO count"
+      },
+      "activate_in_catalog": false
+    },
+    {
+      "current_id": "CIT-06",
+      "proposed_id": null,
+      "proposed_id_note": "not allocated",
+      "status": "unsigned_not_allocated",
+      "collision_status": "semantic_gap",
+      "canonical_decision": "Retain catalog appointment friction %. effort_index stays a nearest-family alias with semantic_gap.",
+      "catalog_sense": {
+        "source": "backend/metrics.py",
+        "meaning": "Appointment Friction",
+        "unit": "%",
+        "formula": "reschedule+fail / booked * 100"
+      },
+      "conflicting_sense": {
+        "source": "frontend Citizen.js effort_index",
+        "meaning": "Citizen Effort Index",
+        "unit": "score 1\u20135"
+      },
+      "activate_in_catalog": false
+    },
+    {
+      "current_id": "PEER-03",
+      "proposed_id": null,
+      "proposed_id_note": "not allocated",
+      "status": "unsigned_not_allocated",
+      "collision_status": "semantic_gap",
+      "canonical_decision": "Retain catalog peer-coverage ratio. Dashboard cards stay nearest-family aliases with semantic_gap.",
+      "catalog_sense": {
+        "source": "backend/metrics.py",
+        "meaning": "Peer Coverage",
+        "unit": "ratio",
+        "formula": "valid_peer_groups / properties"
+      },
+      "conflicting_sense": {
+        "source": "frontend Asr.js revise_down / avg_confidence",
+        "meaning": "Revise-down count and model confidence %"
+      },
+      "activate_in_catalog": false
+    },
+    {
+      "current_id": "NW-03",
+      "proposed_id": null,
+      "proposed_id_note": "not allocated",
+      "status": "unsigned_not_allocated",
+      "collision_status": "semantic_gap",
+      "canonical_decision": "Retain catalog watchlist count. Party/property cards stay aliases until pdf-dict-v2.",
+      "catalog_sense": {
+        "source": "backend/metrics.py",
+        "meaning": "Entities Watched",
+        "unit": "count",
+        "formula": "Count(watchlist)"
+      },
+      "conflicting_sense": {
+        "source": "frontend Fraud.js parties_connected / properties_connected",
+        "meaning": "Graph party and property node counts"
+      },
+      "activate_in_catalog": false
+    }
+  ]
+}

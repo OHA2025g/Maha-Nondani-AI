@@ -3,6 +3,8 @@ import { Link, Navigate } from "react-router-dom";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { PageHeader, Panel, Loader, Badge, TabNav, DataTable } from "../components/kit";
+import StackedBar from "@/components/viz/StackedBar";
+import Donut from "@/components/viz/Donut";
 
 const TABS = [
   { id: "flags", label: "Flags & Maintenance" },
@@ -116,7 +118,17 @@ export default function Admin() {
       {tab === "users" && (
         <div className="grid gap-4">
           <Panel title="User directory">
-            <div className="flex gap-2 mb-3">
+            <Donut
+              framed={false}
+              testid="users-role-donut"
+              ariaLabel="Users by role"
+              rows={Object.entries((users || []).reduce((acc, u) => {
+                const k = u.role || "Unknown";
+                acc[k] = (acc[k] || 0) + 1;
+                return acc;
+              }, {})).map(([name, value]) => ({ name, value }))}
+            />
+            <div className="flex gap-2 mb-3 mt-4">
               <input className="input-dark flex-1 px-3 py-2 text-sm" placeholder="Search name/email" value={q} onChange={(e) => setQ(e.target.value)} />
               <button className="btn-primary px-3 py-2 text-sm" onClick={searchUsers}>Search</button>
             </div>
@@ -177,11 +189,27 @@ export default function Admin() {
               await api.post("/admin/security/findings", { title: "Sandbox finding", severity: "Low" });
               load();
             }}>Add finding</button>
+            <StackedBar
+              framed={false}
+              testid="findings-severity"
+              ariaLabel="Findings by severity"
+              height={180}
+              rows={[(() => {
+                const counts = {};
+                (findings || []).forEach((f) => {
+                  const k = f.severity || "Unknown";
+                  counts[k] = (counts[k] || 0) + 1;
+                });
+                return { name: "Findings", ...counts };
+              })()]}
+            />
+            <div className="mt-4">
             <DataTable rowKey="id" rows={findings} columns={[
               { key: "title", label: "Title" },
               { key: "severity", label: "Sev" },
               { key: "status", label: "Status" },
             ]} />
+            </div>
           </Panel>
           <Panel title="Model change board">
             <button className="btn-primary text-xs px-3 py-1.5" onClick={async () => {

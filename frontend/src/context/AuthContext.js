@@ -9,13 +9,22 @@ const IDLE_MS = 8 * 60 * 60 * 1000; // aligns with access token hours
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null); // null = checking, false = anon, obj = user
   const [role, setRole] = useState(null);
+  const [previewDivision, setPreviewDivisionState] = useState(localStorage.getItem("mn_preview_division") || "Pune");
+  const [previewDistrict, setPreviewDistrictState] = useState(localStorage.getItem("mn_preview_district") || "Pune");
+  const [previewOffice, setPreviewOfficeState] = useState(localStorage.getItem("mn_preview_office") || "Haveli No. 1, Pune");
   const [lang, setLang] = useState(localStorage.getItem("mn_lang") || "en");
 
   const logout = useCallback(() => {
     localStorage.removeItem("mn_token");
     localStorage.removeItem("mn_refresh");
     localStorage.removeItem("mn_perspective");
+    localStorage.removeItem("mn_preview_division");
+    localStorage.removeItem("mn_preview_district");
+    localStorage.removeItem("mn_preview_office");
     setUser(false); setRole(null);
+    setPreviewDivisionState("Pune");
+    setPreviewDistrictState("Pune");
+    setPreviewOfficeState("Haveli No. 1, Pune");
   }, []);
 
   useEffect(() => {
@@ -28,7 +37,11 @@ export function AuthProvider({ children }) {
         setRole(p);
         localStorage.setItem("mn_perspective", p);
       })
-      .catch(() => { localStorage.removeItem("mn_token"); setUser(false); });
+      .catch((err) => {
+        if (err?.response?.status === 429) return;
+        localStorage.removeItem("mn_token");
+        setUser(false);
+      });
   }, []);
 
   // Idle auto-logout
@@ -77,6 +90,27 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
+  const setPreviewDivision = (d) => {
+    const next = d || "Pune";
+    setPreviewDivisionState(next);
+    localStorage.setItem("mn_preview_division", next);
+    window.dispatchEvent(new CustomEvent("mn-preview-division-change", { detail: next }));
+  };
+
+  const setPreviewDistrict = (d) => {
+    const next = d || "Pune";
+    setPreviewDistrictState(next);
+    localStorage.setItem("mn_preview_district", next);
+    window.dispatchEvent(new CustomEvent("mn-preview-district-change", { detail: next }));
+  };
+
+  const setPreviewOffice = (o) => {
+    const next = o || "Haveli No. 1, Pune";
+    setPreviewOfficeState(next);
+    localStorage.setItem("mn_preview_office", next);
+    window.dispatchEvent(new CustomEvent("mn-preview-office-change", { detail: next }));
+  };
+
   const setPerspective = (r) => {
     if (user?.role === "IGR-HQ" || r === user?.role) {
       setRole(r);
@@ -91,7 +125,10 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthCtx.Provider value={{ user, role, lang, login, register, logout, setPerspective, setLanguage }}>
+    <AuthCtx.Provider value={{
+      user, role, previewDivision, previewDistrict, previewOffice, lang,
+      login, register, logout, setPerspective, setPreviewDivision, setPreviewDistrict, setPreviewOffice, setLanguage,
+    }}>
       {children}
     </AuthCtx.Provider>
   );

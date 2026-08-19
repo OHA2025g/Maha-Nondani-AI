@@ -105,3 +105,7 @@ export function useDrill() {
   if (!ctx) throw new Error("useDrill requires DrillProvider");
   return ctx;
 }
+
+export function useDrillOptional() {
+  return useContext(DrillContext);
+}

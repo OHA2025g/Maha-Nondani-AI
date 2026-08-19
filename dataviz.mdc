@@ -1,0 +1,123 @@
+---
+description: Chart and visualization standards for MAHA-NONDANI AI. Applies to every chart, graph, heatmap, KPI tile, and any table→visual conversion.
+globs:
+  - "frontend/src/components/viz/**"
+  - "frontend/src/components/metric/**"
+  - "frontend/src/components/kit.js"
+  - "frontend/src/pages/**"
+alwaysApply: true
+---
+
+# MAHA-NONDANI Visualization Rules
+
+You are working in a **government revenue-intelligence platform** (Inspector General of
+Registration, Maharashtra). Charts here feed enforcement and audit decisions. Correctness
+and accessibility outrank aesthetics.
+
+## Stack facts (do not re-derive)
+
+- React 19 + CRA/CRACO. Charts use **Recharts 3.6** (already a dependency — do not add a chart library).
+- Path alias `@/` → `frontend/src/` (`jsconfig.json`).
+- Panel/state wrapper `MetricSection` already exists in `@/components/metric/MetricStates`
+  and handles loading / error / empty / stale / unauthorized / insufficient.
+  **`ChartFrame` must wrap `MetricSection`, never reimplement it.**
+- Table component is `DataTable` from `@/components/kit`:
+  `<DataTable columns={[{key,label,render?}]} rows={[]} rowKey="id" testid onRow />`
+- Theme is CSS custom properties in `@/index.css` under `:root` (light) and `.dark` (dark).
+
+## The three colour scales
+
+Never use one scale for more than one job. Add these to `index.css` as CSS custom
+properties and consume them via `var(--viz-…)`. **Never hardcode a hex in a chart component.**
+
+### Categorical — identity. Max 6 series.
+
+| Slot | `:root` (light) | `.dark` |
+|---|---|---|
+| `--viz-cat-1` | `#2a78d6` | `#3987e5` |
+| `--viz-cat-2` | `#eb6834` | `#d95926` |
+| `--viz-cat-3` | `#1baf7a` | `#199e70` |
+| `--viz-cat-4` | `#eda100` | `#c98500` |
+| `--viz-cat-5` | `#e87ba4` | `#d55181` |
+| `--viz-cat-6` | `#4a3aa7` | `#9085e9` |
+
+Assign **by stable entity key, never by array index**. A 7th category folds into
+"Other" or the chart becomes small multiples. Never generate a hue.
+
+### Sequential / ordinal — magnitude (heatmaps, choropleths). One hue, monotone lightness.
+
+```
+--viz-seq-1..5  light:  #86b6ef  #5598e7  #2a78d6  #1c5cab  #104281
+--viz-seq-1..5  dark:   #256abf  #3987e5  #6da7ec  #9ec5f4  #cde2fb
+```
+
+The dark ramp intentionally runs the **opposite direction**. Dark mode is *selected*,
+not flipped. The dark card `#1A2440` is navy, so the dark ramp must start no darker
+than `#256abf` — `#184f95` measures 1.89:1 and fails the 2:1 floor.
+
+### Diverging — polarity (growth ±, variance vs target). Two poles + neutral GRAY midpoint.
+
+```
+light:  #2a78d6  ←  #f0efec  →  #e34948
+dark:   #3987e5  ←  #383835  →  #e66767
+```
+
+Equal step count per arm. Never a hue at the midpoint.
+
+### Status — RESERVED
+
+`SEV_COLOR` in `@/components/kit` is the status palette (good / warning / serious /
+critical). It is **never** reused as a categorical series and **never** as a magnitude
+ramp. Status always ships with an icon or text label, never colour alone.
+
+## Non-negotiables
+
+1. **One y-axis. Never a dual-axis chart.** Two measures of different scale → two charts,
+   small multiples, or index both to a common base. Known traps: `/mods/refund/ageing`
+   returns `count` + `amount_lakh`; workspace `urban_rural` returns `registrations` + `revenue_cr`.
+2. **Colour follows the entity, not the rank.** Never `series[i % n]`. A filter that
+   shortens the list must not repaint the survivors.
+3. **Never a line chart over a categorical axis.** Offices/districts are not a continuum.
+   Use bars, or a RangeBar/dumbbell for lo–hi pairs.
+4. **Never a rainbow ramp for magnitude.** Sequential = one hue, light→dark.
+5. **Legend for ≥2 series** (none for one — the title names it). Direct-label when ≤4 series.
+   Identity is never colour-alone.
+6. **Every chart keeps a table toggle.** Tables are the accessible alternate view and the
+   audit trail. **Never delete a `DataTable` — move it behind the toggle.**
+7. **Hover by default** — crosshair + tooltip on line/area, per-mark tooltip on bar/dot/cell.
+8. Thin marks, recessive grid/axes, 2px gap between adjacent and stacked fills.
+9. **Text wears text tokens** (`var(--text)`, `var(--text-2)`, `var(--text-3)`), never the series colour.
+10. Every chart renders inside `ChartFrame` with `role="img"` and a meaningful `aria-label`.
+
+## Hard prohibitions (project governance — violating these breaks certification)
+
+- **Do NOT rename or add metric IDs.** `backend/metrics.py` `METRIC_CATALOG` is a signed
+  dictionary (`pdf-dict-v1`). New IDs wait for `pdf-dict-v2`.
+- **Do NOT delete or rewrite the domain APIs** (`/api/executive/*`, `/api/risk/*`, …).
+- **Do NOT create per-KPI React pages.** There is exactly one: `pages/MetricDetail.js`.
+- **Do NOT rewrite `backend/certify.py`** to make numbers reconcile.
+- **Do NOT modify `backend/pytest.ini` `addopts`.**
+- **Do NOT change API response shapes.** Every chart in this work is fed by data the
+  frontend already fetches.
+- **Do NOT weaken masking.** Non-HQ roles get masked party labels and banded values —
+  this must hold in chart labels, tooltips and legends too.
+
+## ChartFrame contract
+
+```jsx
+<ChartFrame
+  title="Revenue bridge"
+  subtitle="Gross to net, FY 2025-26"
+  testid="ws-bridge"
+  enabled={panelEnabled(rec, "waterfall")}   // optional
+  loading={q.loading} error={q.error} onRetry={q.refetch}
+  empty={!rows.length}
+  ariaLabel="Revenue bridge waterfall"
+  table={{ columns, rows, rowKey: "step" }}   // REQUIRED — renders the toggle
+>
+  <Waterfall rows={rows} />
+</ChartFrame>
+```
+
+`ChartFrame` internally renders `MetricSection` for state handling, adds the
+chart/table toggle, the `role="img"` wrapper, and the export hook.

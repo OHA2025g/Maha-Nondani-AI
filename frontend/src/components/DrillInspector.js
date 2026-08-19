@@ -3,12 +3,12 @@ import { Link, useLocation } from "react-router-dom";
 import useFetch from "../lib/useFetch";
 import { useDrill } from "../lib/drillContext";
 import { relatedTab, workspaceDeepLink } from "../lib/drillLinks";
-import { isExecutivePath } from "../lib/modules";
+import { isDrillPath } from "../lib/modules";
+import { metricHref } from "../lib/metricLinks";
 import { fmtCr, fmtNum, fmtPct } from "../lib/api";
-import { DataTable, CHART } from "./kit";
+import { DataTable } from "./kit";
 import { X } from "lucide-react";
-import { ResponsiveContainer, AreaChart, Area, XAxis, Tooltip } from "recharts";
-import { tooltipStyle } from "./kit";
+import SparkCell from "@/components/viz/SparkCell";
 
 function drillUrl({ geoLevel, geoKey, metricId, fy, slices }) {
   const qs = new URLSearchParams();
@@ -36,7 +36,7 @@ export default function DrillInspector() {
   const drill = useDrill();
   const { data, loading } = useDrillPayload();
 
-  if (!isExecutivePath(loc.pathname) || !drill.active) return null;
+  if (!isDrillPath(loc.pathname) || !drill.active) return null;
 
   const nextLevel = data?.next_level;
   const rows = data?.breakdown || [];
@@ -133,13 +133,16 @@ export default function DrillInspector() {
 
       {(data?.trend || []).length > 0 && (
         <div className="h-24 mb-3" data-testid="drill-mini-trend">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data.trend} onClick={(s) => s?.activeLabel && drill.setSlice("period", s.activeLabel)}>
-              <XAxis dataKey="period" hide />
-              <Tooltip {...tooltipStyle} />
-              <Area type="monotone" dataKey="revenue" stroke={CHART.primary} fill={CHART.primary} fillOpacity={0.2} />
-            </AreaChart>
-          </ResponsiveContainer>
+          <SparkCell
+            framed={false}
+            testid="drill-spark"
+            ariaLabel="Drill trend sparkline"
+            height={88}
+            rows={(data.trend || []).map((t) => ({
+              name: t.period, value: t.revenue, period: t.period,
+            }))}
+            onSelect={() => {}}
+          />
         </div>
       )}
 
@@ -157,6 +160,11 @@ export default function DrillInspector() {
       />
 
       <div className="flex flex-wrap gap-2 mt-4">
+        {drill.metricId && (
+          <Link className="btn-primary text-xs px-3 py-1.5" to={metricHref(drill.metricId, drill)} data-testid="drill-open-metric">
+            Open metric page
+          </Link>
+        )}
         <button type="button" className="btn-ghost text-xs px-3 py-1.5" data-testid="drill-open-tab"
           onClick={() => drill.requestTab(tab)}>
           Open {tab} tab

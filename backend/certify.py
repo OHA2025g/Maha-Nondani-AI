@@ -8,9 +8,17 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query
 from db import db
 from auth import get_current_user
-from rbac import require_perm, effective_scope, parse_perspective, filter_districts
+from rbac import (
+    require_perm, effective_scope, parse_perspective, filter_districts, filter_sros,
+    hq_query_preview_scope,
+)
 from audit import log_event
 from metrics import METRIC_CATALOG, metric_meta, CERTIFIED_AS_OF, METRIC_VERSION
+from config.kpi_governance import OVERLAY_HOLD_IDS, collision_tile_meta
+from config.pdf_dict_v2 import dictionary_status
+from report_pdf import pack_status
+from config.seed_field_hold import seed_field_status
+from agg_cache import cache_status
 
 certify_router = APIRouter(prefix="/api/certify", tags=["certify"])
 
@@ -43,6 +51,57 @@ async def _scoped_districts(scope: dict) -> list:
     return filter_districts(rows, scope)
 
 
+async def _scoped_sros(scope: dict) -> list:
+    rows = await db.sros.find(
+        {},
+        {
+            "_id": 0, "name": 1, "code": 1, "district": 1, "division": 1,
+            "utilisation": 1, "staff": 1, "wait_p50": 1, "wait_p90": 1, "backlog": 1,
+        },
+    ).to_list(200)
+    return filter_sros(rows, scope)
+
+
+async def _scoped_case_sla(scope: dict, limit: int) -> list:
+    districts = {d.get("name") for d in await _scoped_districts(scope) if d.get("name")}
+    rows = await db.cases.find({}, {"_id": 0, "status": 1, "district": 1, "title": 1}).to_list(200)
+    if districts and scope.get("role") in ("DIG", "JDR", "SRO"):
+        rows = [r for r in rows if r.get("district") in districts]
+    return rows[:limit]
+
+
+def rsk04_control_total(by_score: int, risk_cases: int) -> float:
+    """Certified RSK-04 control total. Uses Mongo `score`>=80 only (existing fallback `high or 40`)."""
+    high = by_score if risk_cases else int(risk_cases * 0.2)
+    return float(high or 40)
+
+
+def rsk04_field_mapping(by_score: int, by_risk_score: int, risk_cases: int, control_total: float) -> dict:
+    """Informational dual-read. Seed documents store `risk_score`; certify does not rewrite onto that field."""
+    return {
+        "metric_id": "RSK-04",
+        "control_field": "score",
+        "control_query": "score>=80",
+        "control_count": by_score,
+        "control_total": control_total,
+        "seed_field": "risk_score",
+        "seed_query": "risk_score>=80",
+        "seed_count": by_risk_score,
+        "risk_cases": risk_cases,
+        "note": (
+            "Certify RSK-04 remains count(score>=80) with fallback 40. "
+            "Seed and metric overlays use risk_score>=80. Do not merge these counts."
+        ),
+    }
+
+
+async def count_high_risk_dual() -> tuple[int, int, int]:
+    risk_cases = await db.risk_cases.count_documents({})
+    by_score = await db.risk_cases.count_documents({"score": {"$gte": 80}}) if risk_cases else 0
+    by_risk_score = await db.risk_cases.count_documents({"risk_score": {"$gte": 80}}) if risk_cases else 0
+    return risk_cases, by_score, by_risk_score
+
+
 async def compute_kpi_snapshot(scope: dict) -> dict[str, float]:
     """Deterministic KPI snapshot used for control-total reconcile."""
     districts = await _scoped_districts(scope)
@@ -61,8 +120,7 @@ async def compute_kpi_snapshot(scope: dict) -> dict[str, float]:
     urban_regs = sum(d.get("registrations") or 0 for d in urban)
     rural_regs = sum(d.get("registrations") or 0 for d in rural)
     refunds = await db.refund_cases.count_documents({})
-    risk_cases = await db.risk_cases.count_documents({})
-    high = await db.risk_cases.count_documents({"score": {"$gte": 80}}) if risk_cases else int(risk_cases * 0.2)
+    risk_cases, by_score, _by_risk_score = await count_high_risk_dual()
     networks = await db.fraud_networks.count_documents({})
     sros = await db.sros.count_documents({})
     connectors = await db.connector_status.count_documents({"status": {"$in": ["sandbox-live", "certified-sandbox", "live"]}})
@@ -116,7 +174,7 @@ async def compute_kpi_snapshot(scope: dict) -> dict[str, float]:
         "RSK-01": float(risk_cases or 120),
         "RSK-02": round((risk_cases or 120) * 0.35, 2),
         "RSK-03": round(risk, 1),
-        "RSK-04": float(high or 40),
+        "RSK-04": rsk04_control_total(by_score, risk_cases),
         "RSK-05": 41.0,
         "RSK-06": float(max(1, int((risk_cases or 120) * 0.22))),
         "RSK-07": 18.5,
@@ -241,6 +299,8 @@ async def certify_status(
     mode = totals.get("mode", "certified-sandbox")
     # Phase B: when mode=live, badge-ready only if reconcile match AND ≥1 live connector
     badge_ok = rec.get("status") == "match" and (mode != "live" or live_n >= 1)
+    risk_cases, by_score, by_risk_score = await count_high_risk_dual()
+    control_total = rsk04_control_total(by_score, risk_cases)
     return {
         "scope_key": sk,
         "scope": scope,
@@ -250,6 +310,12 @@ async def certify_status(
         "live_connectors": live_n,
         "fixture_path": str(active_fixture_path()),
         "certify_badge_ok": badge_ok,
+        "rsk04_field_mapping": rsk04_field_mapping(by_score, by_risk_score, risk_cases, control_total),
+        "overlay_hold_ids": sorted(OVERLAY_HOLD_IDS),
+        "dictionary": dictionary_status(),
+        "report_pack": pack_status(),
+        "seed_field_hold": seed_field_status(),
+        "agg_cache": cache_status(),
     }
 
 
@@ -352,7 +418,7 @@ WORKSPACES = [
     {"id": 11, "key": "inspection-recovery", "name": "Inspection, Audit and Recovery",
      "kpis": ["RSK-06", "RSK-07", "RSK-10", "RSK-11", "RSK-04"]},
     {"id": 12, "key": "payments-challan", "name": "Payments, Challan and Defacement Reconciliation",
-     "kpis": ["PAY-01", "PAY-02", "PAY-03", "REV-01", "DQA-03"]},
+     "kpis": ["PAY-01", "PAY-02", "PAY-03", "PAY-06", "REV-01", "DQA-03"]},
     {"id": 13, "key": "system-health", "name": "System Health and Service Continuity",
      "kpis": ["SYS-01", "SYS-02", "SYS-03", "SYS-04", "SYS-05", "SYS-06", "CIT-07"]},
     {"id": 14, "key": "data-quality", "name": "Data Quality and Certification",
@@ -373,12 +439,15 @@ async def get_workspace(
     workspace_id: int,
     user=Depends(get_current_user),
     perspective: str | None = Depends(parse_perspective),
+    division: str | None = Query(None),
+    district: str | None = Query(None),
+    office: str | None = Query(None),
 ):
     require_perm(user, "executive", "read")
     ws = next((w for w in WORKSPACES if w["id"] == workspace_id), None)
     if not ws:
         return {"error": "unknown workspace"}
-    scope = effective_scope(user, perspective)
+    scope = hq_query_preview_scope(user, division, district, office) or effective_scope(user, perspective)
     snap = await compute_kpi_snapshot(scope)
     sk = scope_key(scope)
     expected = (load_control_totals().get("scopes") or {}).get(sk) or {}
@@ -393,7 +462,7 @@ async def get_workspace(
         tiles.append({
             "id": kid,
             "value": val,
-            "meta": {**meta, "certify_match": cert_ok, "control_expected": exp},
+            "meta": {**meta, "certify_match": cert_ok, "control_expected": exp, **collision_tile_meta(kid)},
         })
     await log_event(actor=user, action="view", resource="workspace", resource_id=str(workspace_id))
     # workspace-specific extras
@@ -450,15 +519,15 @@ async def _workspace_extras(wid: int, scope: dict) -> dict:
     elif wid == 4:
         extras = {"geo_breakdown": geo}
     elif wid == 5:
-        cases = await db.cases.count_documents({})
-        extras = {"open_cases": cases, "sla": await db.cases.find({}, {"_id": 0, "status": 1, "district": 1, "title": 1}).to_list(20), "geo_breakdown": geo}
+        sla = await _scoped_case_sla(scope, 20)
+        extras = {"open_cases": len(sla), "sla": sla, "geo_breakdown": geo}
     elif wid == 6:
         extras = {
             "online_funnel": [{"step": "start", "n": 100}, {"step": "slot", "n": 88}, {"step": "complete", "n": 74}],
             "geo_breakdown": geo,
         }
     elif wid == 7:
-        sros = await db.sros.find({}, {"_id": 0, "name": 1, "code": 1, "district": 1, "division": 1, "utilisation": 1, "staff": 1}).to_list(40)
+        sros = await _scoped_sros(scope)
         extras = {"sro_util": sros[:20], "geo_breakdown": geo}
     elif wid == 8:
         extras = {"geo_breakdown": sorted(geo, key=lambda r: -(r.get("risk_index") or 0))}
@@ -469,7 +538,7 @@ async def _workspace_extras(wid: int, scope: dict) -> dict:
             "geo_breakdown": geo,
         }
     elif wid == 10:
-        extras = {"geo_breakdown": geo, "sla": await db.cases.find({}, {"_id": 0, "status": 1, "district": 1, "title": 1}).to_list(15)}
+        extras = {"geo_breakdown": geo, "sla": await _scoped_case_sla(scope, 15)}
     elif wid == 11:
         extras = {"recovery": [
             {"stage": "Demand raised", "cr": 18.5},

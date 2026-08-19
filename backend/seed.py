@@ -1,8 +1,10 @@
 import random
 import math
 import uuid
+from collections import defaultdict
 from datetime import datetime, timedelta
 from db import db
+from risk_net import project_network_transactions
 
 R = random.Random(42)
 
@@ -50,11 +52,14 @@ async def seed_all(force=False):
     stale = bool(sample and "revenue_cr" not in sample)
     if force or stale:
         for c in ["districts", "sros", "revenue_series", "risk_cases", "fraud_networks",
+                  "network_transactions",
                   "refund_cases", "asr_zones", "citizen_journey",
                   "registration_facts", "appointment_slots"]:
             await db[c].delete_many({})
     elif await already_seeded():
         await ensure_mis_facts()
+        await ensure_network_transactions()
+        await ensure_metric_indexes()
         return
 
     districts = []
@@ -220,6 +225,9 @@ async def seed_all(force=False):
             "nodes": nodes, "edges": edges,
         })
     await db.fraud_networks.insert_many([dict(x) for x in networks])
+    txns = project_network_transactions(networks)
+    if txns:
+        await db.network_transactions.insert_many(txns)
 
     # Refund & adjudication cases
     stages = ["Intake", "Scrutiny", "Clarification", "Approval", "Payment"]
@@ -240,6 +248,7 @@ async def seed_all(force=False):
             "stage": R.choice(stages),
             "sla_status": sla,
             "officer": f"OFF-{R.randint(1,40):02d}",
+            "beneficiary": f"RFD-{2025}{i:04d}",
             "clarification_cycles": R.randint(0, 4),
             "status": R.choice(["Pending", "Pending", "Pending", "Approved", "Paid", "Rejected"]),
             "created": (datetime(2025, 1, 1) + timedelta(days=R.randint(0, 300))).strftime("%Y-%m-%d"),
@@ -296,6 +305,7 @@ async def seed_all(force=False):
         "csat_trend": csat_trend, "call_drivers": call_drivers, "languages": languages,
     })
     await ensure_mis_facts(force=force)
+    await ensure_metric_indexes()
 
 
 HIGH_VALUE_CR = 1
@@ -336,12 +346,47 @@ async def _mis_indexes():
     await db.appointment_slots.create_index([("sro", 1), ("date", 1), ("slot", 1)])
 
 
+async def ensure_network_transactions(force: bool = False):
+    """Project transacted edges into network_transactions. Does not invent fields."""
+    n = await db.network_transactions.count_documents({})
+    if n > 0 and not force:
+        return
+    if force:
+        await db.network_transactions.delete_many({})
+    nets = await db.fraud_networks.find(
+        {}, {"_id": 0, "network_id": 1, "id": 1, "district": 1, "division": 1, "edges": 1},
+    ).to_list(500)
+    docs = project_network_transactions(nets)
+    if docs:
+        await db.network_transactions.insert_many(docs)
+
+
+async def ensure_metric_indexes():
+    """Read-path indexes for MetricService. Safe to call on every startup."""
+    await db.districts.create_index("name")
+    await db.districts.create_index("division")
+    await db.sros.create_index("code")
+    await db.sros.create_index([("district", 1), ("division", 1)])
+    await db.risk_cases.create_index([("district", 1), ("risk_score", -1)])
+    await db.risk_cases.create_index("division")
+    await db.risk_cases.create_index("status")
+    await db.refund_cases.create_index([("district", 1), ("stage", 1)])
+    await db.fraud_networks.create_index("district")
+    await db.fraud_networks.create_index("status")
+    await db.network_transactions.create_index("network_id")
+    await db.network_transactions.create_index("district")
+    await db.cases.create_index([("metric", 1), ("updated_at", -1)])
+    await db.revenue_series.create_index("id")
+    await _mis_indexes()
+
+
 async def ensure_mis_facts(force: bool = False):
     """Idempotent MIS fact mart — does not wipe districts/SROs."""
     await _mis_indexes()
     n_facts = await db.registration_facts.count_documents({})
     n_slots = await db.appointment_slots.count_documents({})
     if n_facts > 0 and n_slots > 0 and not force:
+        await backfill_derived_marts()
         return
     if force:
         await db.registration_facts.delete_many({})
@@ -396,6 +441,7 @@ async def ensure_mis_facts(force: bool = False):
             deface_status = "None"
         officer = f"OFF-{rng.randint(1, 40):02d}"
         slot = rng.choice(SLOTS)
+        is_online = rng.random() < (0.72 if d.get("tier1") else 0.48)
         facts.append({
             "id": str(uuid.uuid4()),
             "fy": fy,
@@ -424,7 +470,7 @@ async def ensure_mis_facts(force: bool = False):
             "cess": round(cess, 2),
             "consideration": round(consideration, 2),
             "target_share": round(revenue * rng.uniform(1.02, 1.22), 2),
-            "online": rng.random() < (0.72 if d.get("tier1") else 0.48),
+            "online": is_online,
             "rejected": rejected,
             "reject_reason": rng.choice(REJECT_REASONS) if rejected else None,
             "sla_ok": completed and rng.random() < 0.86,
@@ -448,6 +494,7 @@ async def ensure_mis_facts(force: bool = False):
             "challan_amt": round(challan, 2),
             "defaced_amt": round(defaced, 2),
             "bank_received": round(bank, 2),
+            "bank_name": "GRAS" if is_online else "Counter",
             "deface_status": deface_status,
             "value_range": _value_range(consideration),
             "missing_field_count": len(missing),
@@ -480,3 +527,40 @@ async def ensure_mis_facts(force: bool = False):
     for start in range(0, len(slots), 1000):
         await db.appointment_slots.insert_many(slots[start:start + 1000])
     await _mis_indexes()
+    await backfill_derived_marts()
+
+
+def _pctl(vals: list, p: float):
+    nums = sorted(float(v) for v in vals if v is not None)
+    if not nums:
+        return None
+    idx = min(int(round((p / 100) * (len(nums) - 1))), len(nums) - 1)
+    return round(nums[idx], 0)
+
+
+async def backfill_derived_marts():
+    """Derive wait_p95 / bank_name / beneficiary from existing marts (no new PII)."""
+    waits = defaultdict(list)
+    cursor = db.registration_facts.find({}, {"sro_code": 1, "wait_min": 1})
+    async for doc in cursor:
+        waits[doc.get("sro_code")].append(doc.get("wait_min"))
+    for code, vals in waits.items():
+        if not code:
+            continue
+        p95 = _pctl(vals, 95)
+        if p95 is not None:
+            await db.sros.update_one({"code": code}, {"$set": {"wait_p95": p95}})
+    await db.registration_facts.update_many(
+        {"online": True, "$or": [{"bank_name": {"$exists": False}}, {"bank_name": None}]},
+        {"$set": {"bank_name": "GRAS"}},
+    )
+    await db.registration_facts.update_many(
+        {"online": {"$ne": True}, "$or": [{"bank_name": {"$exists": False}}, {"bank_name": None}]},
+        {"$set": {"bank_name": "Counter"}},
+    )
+    async for r in db.refund_cases.find({"$or": [{"beneficiary": {"$exists": False}}, {"beneficiary": None}]}, {"case_no": 1}):
+        await db.refund_cases.update_one({"_id": r["_id"]}, {"$set": {"beneficiary": r.get("case_no")}})
+    await db.connector_status.update_many(
+        {"http_requests": {"$exists": False}},
+        {"$set": {"http_requests": 0, "http_5xx": 0}},
+    )

@@ -10,5 +10,7 @@ python-dotenv==1.2.2
 starlette==0.37.2
 uvicorn==0.25.0
 pytest==9.1.1
+pytest-xdist==3.8.0
 python-multipart>=0.0.9
 cryptography
+redis==5.2.1

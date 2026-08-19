@@ -3,6 +3,9 @@ import { Navigate } from "react-router-dom";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { PageHeader, Panel, Loader, Badge, TabNav, DataTable } from "../components/kit";
+import RankedBar from "@/components/viz/RankedBar";
+import NodeLink from "@/components/viz/NodeLink";
+import Pareto from "@/components/viz/Pareto";
 
 const TABS = [
   { id: "connectors", label: "Connectors" },
@@ -153,30 +156,59 @@ export default function AdminData() {
         </Panel>
       )}
 
-      {tab === "dq" && (
-        <Panel title="Data quality">
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm mb-4">
-            {Object.entries(dq.completeness || {}).map(([k, v]) => (
-              <div key={k} className="panel p-3"><div className="label-xs">{k}</div><div className="font-mono font-bold">{v}</div></div>
-            ))}
+      {tab === "dq" && dq && (
+        <div className="grid gap-4">
+          <div className="grid md:grid-cols-2 gap-4">
+            <RankedBar
+              testid="dq-completeness"
+              title="Completeness"
+              ariaLabel="Collection completeness"
+              rows={Object.entries(dq.completeness || {}).map(([name, value]) => ({ name, value }))}
+            />
+            <RankedBar
+              testid="dq-freshness"
+              title="Freshness (hours)"
+              ariaLabel="Collection freshness hours"
+              rows={Object.entries(dq.freshness_hours || {}).map(([name, value]) => ({ name, value }))}
+            />
           </div>
-          <DataTable rowKey="id" rows={dq.lineage || []} columns={[
-            { key: "entity", label: "Entity" },
-            { key: "source", label: "Source" },
-            { key: "rows", label: "Rows" },
-            { key: "ts", label: "When", render: (r) => (r.ts || "").slice(0, 19) },
-          ]} />
-        </Panel>
+          <NodeLink
+            testid="dq-lineage"
+            title="Lineage"
+            ariaLabel="Ingest lineage chain"
+            chain={(dq.lineage || []).slice(0, 6).map((r) => ({
+              step: r.entity || r.source, value: r.rows,
+            }))}
+            table={{
+              rowKey: "entity",
+              rows: dq.lineage || [],
+              columns: [
+                { key: "entity", label: "Entity" },
+                { key: "source", label: "Source" },
+                { key: "rows", label: "Rows" },
+                { key: "ts", label: "When", render: (r) => (r.ts || "").slice(0, 19) },
+              ],
+            }}
+          />
+        </div>
       )}
 
       {tab === "catalog" && (
         <div className="grid lg:grid-cols-2 gap-4">
           <Panel title="Data catalog">
+            <Pareto
+              framed={false}
+              testid="catalog-completeness"
+              ariaLabel="Catalog completeness Pareto"
+              rows={Object.entries(dq?.completeness || {}).map(([name, value]) => ({ name, value }))}
+            />
+            <div className="mt-4">
             <DataTable rowKey="field" rows={catalog?.fields || []} columns={[
               { key: "collection", label: "Collection" },
               { key: "field", label: "Field" },
               { key: "type", label: "Type" },
             ]} />
+            </div>
           </Panel>
           <Panel title="Validation rules">
             <button className="btn-ghost text-xs px-2 py-1 mb-2" onClick={async () => {

@@ -278,6 +278,11 @@ async def seed_users():
         ("IGR Command", os.environ.get("ADMIN_EMAIL", "admin@maha-nondani.gov.in"),
          os.environ.get("ADMIN_PASSWORD", "Admin@1221"), "IGR-HQ", "IGR Headquarters, Pune", None, None),
         ("D. Kulkarni (DIG)", "dig@maha-nondani.gov.in", "Dig@123", "DIG", "Pune Division", "Pune", None),
+        ("DIG Konkan", "dig.konkan@maha-nondani.gov.in", "Dig@123", "DIG", "Konkan Division", "Konkan", None),
+        ("DIG Nashik", "dig.nashik@maha-nondani.gov.in", "Dig@123", "DIG", "Nashik Division", "Nashik", None),
+        ("DIG Ch. Sambhajinagar", "dig.chhatrapati@maha-nondani.gov.in", "Dig@123", "DIG", "Ch. Sambhajinagar Division", "Ch. Sambhajinagar", None),
+        ("DIG Amravati", "dig.amravati@maha-nondani.gov.in", "Dig@123", "DIG", "Amravati Division", "Amravati", None),
+        ("DIG Nagpur", "dig.nagpur@maha-nondani.gov.in", "Dig@123", "DIG", "Nagpur Division", "Nagpur", None),
         ("R. Deshmukh (JDR)", "jdr@maha-nondani.gov.in", "Jdr@123", "JDR", "Pune District", "Pune", "Pune"),
         ("S. Patil (SRO)", "sro@maha-nondani.gov.in", "Sro@123", "SRO", "Haveli No. 1, Pune", "Pune", "Pune"),
     ]

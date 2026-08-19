@@ -134,6 +134,8 @@ async def sync_connector(connector_id: str, user=Depends(get_current_user)):
         "freshness": "live T+0" if st == "live" else "certified-sandbox T+0",
         "control_total_contributor": True,
         "source_mode": source_mode,
+        "http_requests": len(masked),
+        "http_5xx": sum(1 for r in masked if str(r.get("http_status") or r.get("status") or "").startswith("5")),
     }
     for k in ("dual_run_status", "dual_run_at", "dual_run_mode", "promoted_at"):
         if prior.get(k):

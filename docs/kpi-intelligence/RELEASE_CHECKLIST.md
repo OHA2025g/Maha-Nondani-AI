@@ -1,0 +1,29 @@
+# Release checklist
+
+- [x] Backend includes `metric_registry.py` + `metric_intel.py` + family helpers
+- [x] `GET /api/metrics` returns ≥80 ids for HQ (smoke)
+- [x] `GET /api/metrics/REV-06/summary` returns a value (smoke)
+- [x] Frontend `/metrics/:metricId` renders hero + filters + lineage
+- [x] Command Centre and domain KPI cards open metric URLs (55/55 KpiCards)
+- [x] Generic page only (no per-KPI React pages)
+- [x] REV/REG through SYS/DQA family modules on the same page
+- [x] Geo clamp for DIG/JDR/SRO in `enforce_scope` (unit-tested)
+- [x] Export denied without `export` (`authorize(..., action="export")`)
+- [x] CSV export includes identity, FY, scope, timestamp, filters, certification
+- [x] Narrative labelled generated vs official formula (live model on `/narrative` when keyed; template fallback)
+- [x] Docs folder `docs/kpi-intelligence/` including DEVELOPER_GUIDE and FINAL_GAP_ANALYSIS
+- [x] Live DIG/SRO URL-tamper test in staging (`test_rbac_jwt_smoke.py` + `e2e/04-rbac-jwt.spec.js` on `:18000`)
+- [x] `test_metric_intel_smoke.py` against deployed `:18000`
+- [x] Certify RSK-04 dual-read (`score` control vs `risk_score` seed) without rewriting control totals
+- [x] Certify fixture still matches after seed (ops procedure)
+- [x] No `.env` secrets in image (`.dockerignore` excludes `**/.env`; Compose injects `MISTRAL_API_KEY` at runtime)
+- [x] PDF/Excel pack (`export.xlsx` + native `export.pdf`; CSV retained; PAdES when cert provisioned)
+- [x] Playwright E2E path including Risk → RSK-04 → district → SRO → case → evidence → Back (`e2e/05`; no Cypress)
+- [x] Exception queue Prev/Next (`limit`/`offset` URL + `total` on in-memory families)
+- [x] Exception/review queues CSS-windowed (`data-table-window`); no extra virtualizer dep
+- [x] CIT journey Sankey (`viz/Sankey.jsx`); SYS deps remain NodeLink
+- [x] Overlay hold for CIT-06 / PEER-03 / NW-03 / NW-05 / NW-06 (certify constants; no dashboard merge)
+- [x] Workspace + MIS tiles link by catalog ID (`WORKSPACE_TILE_AUDIT.md`; no mass rename)
+- [x] Signed `pdf-dict-v2` (PAY-06 in EXTRA_CATALOG; PAY-01 stays count)
+- [x] NW `network_transactions` collection (projected from transacted edges; edge fallback)
+- [x] Seed fields derived (`SEED_FIELD_HOLD.md`; wait_p95 / bank_name / beneficiary / http_5xx from existing marts)

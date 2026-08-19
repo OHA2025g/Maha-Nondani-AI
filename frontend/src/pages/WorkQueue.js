@@ -3,6 +3,8 @@ import useFetch from "../lib/useFetch";
 import api from "../lib/api";
 import { PageHeader, Panel, Loader, LoadError, Badge, DataTable, ExportBtn, TabNav } from "../components/kit";
 import { useAuth } from "../context/AuthContext";
+import RankedBar from "@/components/viz/RankedBar";
+import StackedBar from "@/components/viz/StackedBar";
 
 const TABS = [
   { id: "list", label: "Case list" },
@@ -72,7 +74,22 @@ export default function WorkQueue() {
 
       {tab === "list" && (
         <Panel title="Active cases" subtitle={`${data.count || 0} in scope · ${selected.length} selected`}>
-          <div className="flex gap-2 mb-3 flex-wrap">
+          <StackedBar
+            framed={false}
+            testid="cases-status-stack"
+            ariaLabel="Cases by status"
+            height={180}
+            rows={[(() => {
+              const counts = {};
+              (data.cases || []).forEach((c) => {
+                const k = c.status || "Unknown";
+                counts[k] = (counts[k] || 0) + 1;
+              });
+              return { name: "Cases", ...counts };
+            })()]}
+            categoryKey="name"
+          />
+          <div className="flex gap-2 mb-3 mt-4 flex-wrap">
             <button className="btn-ghost text-xs px-2 py-1" onClick={() => bulk("assign")}>Bulk assign me</button>
             <button className="btn-ghost text-xs px-2 py-1" onClick={() => bulk("transition")}>Bulk → In Review</button>
             <button className="btn-ghost text-xs px-2 py-1" onClick={() => bulk("escalate")}>Bulk escalate</button>
@@ -121,10 +138,23 @@ export default function WorkQueue() {
               <div key={k} className="panel p-3 text-sm"><div className="label-xs">{k}</div><div className="font-mono font-bold">{v}</div></div>
             ))}
           </div>
-          <DataTable rowKey="stage" rows={Object.entries(sla?.avg_hours_in_stage || {}).map(([stage, hrs]) => ({ stage, hrs }))} columns={[
-            { key: "stage", label: "Stage" },
-            { key: "hrs", label: "Avg hours" },
-          ]} />
+          <RankedBar
+            testid="sla-stage-hours"
+            title="Hours in stage"
+            subtitle="Bottleneck view — average hours"
+            ariaLabel="Average hours in workflow stage"
+            rows={Object.entries(sla?.avg_hours_in_stage || {}).map(([stage, hrs]) => ({
+              name: stage, value: hrs, stage, hrs,
+            }))}
+            table={{
+              rowKey: "stage",
+              rows: Object.entries(sla?.avg_hours_in_stage || {}).map(([stage, hrs]) => ({ stage, hrs })),
+              columns: [
+                { key: "stage", label: "Stage" },
+                { key: "hrs", label: "Avg hours" },
+              ],
+            }}
+          />
         </Panel>
       )}
     </div>

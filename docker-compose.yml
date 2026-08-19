@@ -12,6 +12,15 @@ services:
       retries: 10
       start_period: 20s
 
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
   backend:
     build:
       context: ./backend
@@ -19,6 +28,8 @@ services:
     restart: unless-stopped
     depends_on:
       mongo:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     environment:
       MONGO_URL: mongodb://mongo:27017
@@ -28,6 +39,11 @@ services:
       ADMIN_EMAIL: admin@maha-nondani.gov.in
       ADMIN_PASSWORD: Admin@1221
       PHASE_B_SIMULATE_LIVE: "1"
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      MISTRAL_MODEL: ${MISTRAL_MODEL:-mistral-large-latest}
+      REDIS_URL: redis://redis:6379/0
+      PDF_SIGNING_CERT_PEM: ${PDF_SIGNING_CERT_PEM:-}
+      PDF_SIGNING_KEY_PEM: ${PDF_SIGNING_KEY_PEM:-}
     ports:
       - "18000:8000"
     healthcheck:

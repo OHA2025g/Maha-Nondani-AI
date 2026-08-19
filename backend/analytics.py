@@ -9,6 +9,7 @@ from rbac import (
 )
 from metrics import stamp_kpis
 from audit import log_event
+from metric_errors import UnauthorizedScope
 
 router = APIRouter(prefix="/api", tags=["analytics"])
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -290,6 +291,7 @@ async def executive_drill(
     scope = effective_scope(user, perspective)
     all_districts = await _districts(scope)
     all_sros = await _sros(scope)
+    locked_role = scope.get("role")
     sro_doc = None
     district_row = next((d for d in all_districts if d.get("name") == key), None)
 
@@ -300,10 +302,27 @@ async def executive_drill(
         scoped = [d for d in scoped if d.get("name") == key]
     elif level == "sro":
         sro_doc = next((s for s in all_sros if s.get("code") == key), None)
-        if not sro_doc:
+        if not sro_doc and locked_role not in ("DIG", "JDR", "SRO"):
             sro_doc = await db.sros.find_one({"code": key}, {"_id": 0})
         dist_name = (sro_doc or {}).get("district")
         scoped = [d for d in scoped if d.get("name") == dist_name] if dist_name else scoped
+
+    if locked_role in ("DIG", "JDR", "SRO") and level != "state":
+        if level == "division" and scope.get("division") and key != scope.get("division"):
+            raise UnauthorizedScope(
+                "Division is outside your jurisdiction",
+                extra={"requested": key, "allowed": scope.get("division")},
+            ).to_http()
+        if level == "district" and not scoped:
+            raise UnauthorizedScope(
+                "District is outside your jurisdiction",
+                extra={"requested": key},
+            ).to_http()
+        if level == "sro" and not any(s.get("code") == key for s in all_sros):
+            raise UnauthorizedScope(
+                "Office is outside your jurisdiction",
+                extra={"requested": key},
+            ).to_http()
 
     if urbanRural == "urban":
         scoped = [d for d in scoped if d.get("tier1")]
@@ -563,7 +582,8 @@ async def risk_cases(user=Depends(get_current_user), perspective: str | None = D
     require_perm(user, "risk", "read")
     scope = effective_scope(user, perspective)
     cases = filter_by_district_field(await db.risk_cases.find({}, {"_id": 0}).sort("risk_score", -1).to_list(500), scope, "district")
-    return cases
+    from risk_net import mask_risk_case  # late import: risk_net imports analytics._pct
+    return [mask_risk_case(c, user.get("role")) for c in cases]
 
 
 @router.get("/risk/cases/{case_id}")
@@ -606,6 +626,8 @@ async def fraud_overview(user=Depends(get_current_user), perspective: str | None
     districts = await _districts(scope)
     exposure = round(sum(n["exposure_lakh"] for n in nets), 1)
     top = sorted(nets, key=lambda n: -n["risk_score"])[:8]
+    if user.get("role") != "IGR-HQ":
+        top = [{**n, "name": n.get("network_id") or n.get("id")} for n in top]
     trend = [{"month": MONTHS[i], "leads": 8 + (i % 5) * 3, "confirmed": 2 + (i % 3)} for i in range(12)]
     drivers = [
         {"name": "Shared Identifiers", "value": 28},
@@ -631,10 +653,12 @@ async def fraud_overview(user=Depends(get_current_user), perspective: str | None
 
 @router.get("/fraud/network/{network_id}")
 async def fraud_network(network_id: str, user=Depends(get_current_user)):
+    require_perm(user, "fraud", "read")
     net = await db.fraud_networks.find_one({"network_id": network_id}, {"_id": 0})
     if not net:
         raise HTTPException(status_code=404, detail="Network not found")
-    return net
+    from risk_net import mask_network  # late import: risk_net imports analytics._pct
+    return mask_network(net, user.get("role"))
 
 
 # ---------------- Module 5: Office Performance ----------------

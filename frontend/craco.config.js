@@ -72,6 +72,30 @@ let webpackConfig = {
       rules: {
         "react-hooks/rules-of-hooks": "error",
         "react-hooks/exhaustive-deps": "warn",
+        "no-restricted-imports": ["error", {
+          paths: [{
+            name: "recharts",
+            message: "Charts must go through frontend/src/components/viz primitives — do not import recharts here.",
+          }],
+        }],
+      },
+      overrides: [
+        {
+          files: ["src/components/viz/**"],
+          rules: { "no-restricted-imports": "off" },
+        },
+        {
+          files: ["src/setupTests.js", "src/**/*.test.js", "src/**/*.spec.js"],
+          rules: { "no-restricted-imports": "off" },
+        },
+      ],
+    },
+  },
+  jest: {
+    configure: {
+      moduleNameMapper: {
+        "^@/(.*)$": "<rootDir>/src/$1",
+        "^react-router-dom$": "<rootDir>/src/test-stubs/react-router-dom.js",
       },
     },
   },

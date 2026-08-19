@@ -9,6 +9,12 @@ api.interceptors.request.use((cfg) => {
   if (t) cfg.headers.Authorization = `Bearer ${t}`;
   const perspective = localStorage.getItem("mn_perspective");
   if (perspective) cfg.headers["X-Perspective"] = perspective;
+  const previewDivision = localStorage.getItem("mn_preview_division");
+  if (previewDivision) cfg.headers["X-Division"] = previewDivision;
+  const previewDistrict = localStorage.getItem("mn_preview_district");
+  if (previewDistrict) cfg.headers["X-District"] = previewDistrict;
+  const previewOffice = localStorage.getItem("mn_preview_office");
+  if (previewOffice) cfg.headers["X-Office"] = previewOffice;
   return cfg;
 });
 

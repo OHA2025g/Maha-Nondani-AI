@@ -1,13 +1,14 @@
 import React, { useState } from "react";
-import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
-  LineChart, Line, Cell, PieChart, Pie,
-} from "recharts";
 import useFetch from "../lib/useFetch";
 import api from "../lib/api";
-import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, DataTable, ExportBtn, CHART, tooltipStyle } from "../components/kit";
+import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, DataTable, ExportBtn, CHART } from "../components/kit";
 import { fmtNum, fmtPct } from "../lib/api";
 import MaharashtraMap from "../components/MaharashtraMap";
+import { useMetricHref } from "../lib/metricLinks";
+import Histogram from "@/components/viz/Histogram";
+import TrendChart from "@/components/viz/TrendChart";
+import Funnel from "@/components/viz/Funnel";
+import Donut from "@/components/viz/Donut";
 
 const TABS = [
   { id: "overview", label: "Command Centre" },
@@ -17,6 +18,7 @@ const TABS = [
 ];
 
 export default function Refund() {
+  const metricHref = useMetricHref();
   const { data, loading, error, refetch } = useFetch("/refund/overview");
   const { data: cases } = useFetch("/refund/cases");
   const [tab, setTab] = useState("overview");
@@ -24,7 +26,6 @@ export default function Refund() {
   if (loading) return <Loader />;
   if (error || !data) return <LoadError error={error} onRetry={refetch} />;
   const k = data.kpis;
-  const slaColors = { "On Track": "#10B981", "At Risk": "#F97316", Breached: "#EF4444" };
 
   return (
     <div>
@@ -33,14 +34,14 @@ export default function Refund() {
         actions={<ExportBtn />} />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
-        <KpiCard testid="rf-pending" label="Pending Cases" value={fmtNum(k.pending_cases)} sub="open" accent={CHART.primary} />
-        <KpiCard testid="rf-amount" label="Pending Amount" value={"₹" + k.pending_amount_cr + " Cr"} sub="blocked funds" accent={CHART.gold} />
-        <KpiCard testid="rf-sla" label="SLA Compliance" value={fmtPct(k.sla_compliance)} sub="within SLA" trend={-2.4} accent={CHART.green} />
-        <KpiCard testid="rf-90" label=">90 Days" value={fmtNum(k.over_90_days)} sub="aged cases" accent={CHART.red} />
-        <KpiCard testid="rf-disposal" label="Avg Disposal" value={k.avg_disposal_days + " d"} sub="turnaround" trend={-3.1} />
-        <KpiCard testid="rf-unpaid" label="Approved Unpaid" value={"₹" + k.approved_unpaid_cr + " Cr"} sub="awaiting payment" accent={CHART.saffron} />
-        <KpiCard testid="rf-breach" label="Breach Rate" value={fmtPct(k.breach_rate)} sub="SLA breached" accent={CHART.red} />
-        <KpiCard testid="rf-total" label="Case Register" value={fmtNum(cases?.length || 0)} sub="all statuses" accent={CHART.primary} />
+        <KpiCard testid="rf-pending" label="Pending Cases" value={fmtNum(k.pending_cases)} sub="open" accent={CHART.primary} href={metricHref("PEN-07")} />
+        <KpiCard testid="rf-amount" label="Pending Amount" value={"₹" + k.pending_amount_cr + " Cr"} sub="blocked funds" accent={CHART.gold} href={metricHref("PEN-07")} />
+        <KpiCard testid="rf-sla" label="SLA Compliance" value={fmtPct(k.sla_compliance)} sub="within SLA" trend={-2.4} accent={CHART.green} href={metricHref("SRV-03")} />
+        <KpiCard testid="rf-90" label=">90 Days" value={fmtNum(k.over_90_days)} sub="aged cases" accent={CHART.red} href={metricHref("PEN-08")} />
+        <KpiCard testid="rf-disposal" label="Avg Disposal" value={k.avg_disposal_days + " d"} sub="turnaround" trend={-3.1} href={metricHref("PEN-04")} />
+        <KpiCard testid="rf-unpaid" label="Approved Unpaid" value={"₹" + k.approved_unpaid_cr + " Cr"} sub="awaiting payment" accent={CHART.saffron} href={metricHref("PEN-07")} />
+        <KpiCard testid="rf-breach" label="Breach Rate" value={fmtPct(k.breach_rate)} sub="SLA breached" accent={CHART.red} href={metricHref("PEN-10")} />
+        <KpiCard testid="rf-total" label="Case Register" value={fmtNum(cases?.length || 0)} sub="all statuses" accent={CHART.primary} href={metricHref("PEN-07")} />
       </div>
 
       <TabNav tabs={TABS} active={tab} onChange={setTab} testid="refund-tabs" />
@@ -56,67 +57,76 @@ export default function Refund() {
               scale={[[0, "#DBEAFE"], [2, "#FBBF24"], [4, "#F97316"], [6, "#EF4444"]]}
             />
           </Panel>
-          <Panel testid="ageing-stack" title="Ageing Distribution" subtitle="Pending cases by age bucket">
-            <ResponsiveContainer width="100%" height={340}>
-              <BarChart data={data.ageing} margin={{ left: -15, right: 10 }}>
-                <CartesianGrid stroke={CHART.grid} vertical={false} />
-                <XAxis dataKey="bucket" stroke={CHART.axis} fontSize={11} tickLine={false} />
-                <YAxis stroke={CHART.axis} fontSize={11} tickLine={false} axisLine={false} />
-                <Tooltip {...tooltipStyle} />
-                <Bar dataKey="count" radius={[5, 5, 0, 0]}>
-                  {data.ageing.map((d, i) => <Cell key={i} fill={i === 3 ? CHART.red : i === 2 ? CHART.saffron : i === 1 ? CHART.gold : CHART.green} />)}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </Panel>
-          <Panel testid="disposal-trend" className="lg:col-span-3" title="Applications vs Disposal Trend" subtitle="Monthly intake and clearance">
-            <ResponsiveContainer width="100%" height={260}>
-              <LineChart data={data.trend} margin={{ left: -10, right: 10 }}>
-                <CartesianGrid stroke={CHART.grid} vertical={false} />
-                <XAxis dataKey="month" stroke={CHART.axis} fontSize={11} tickLine={false} />
-                <YAxis stroke={CHART.axis} fontSize={11} tickLine={false} axisLine={false} />
-                <Tooltip {...tooltipStyle} />
-                <Line type="monotone" dataKey="received" stroke={CHART.primary} strokeWidth={2.5} dot={false} name="Received" />
-                <Line type="monotone" dataKey="disposed" stroke={CHART.green} strokeWidth={2.5} dot={false} name="Disposed" />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </Panel>
+          <Histogram
+            testid="ageing-stack"
+            title="Ageing Distribution"
+            subtitle="Pending cases by age bucket"
+            ariaLabel="Pending refund ageing buckets"
+            rows={data.ageing}
+            height={340}
+            maxCategories={8}
+          />
+          <TrendChart
+            testid="disposal-trend"
+            className="lg:col-span-3"
+            title="Applications vs Disposal Trend"
+            subtitle="Monthly intake and clearance"
+            ariaLabel="Applications versus disposal trend"
+            rows={data.trend}
+            xKey="month"
+            height={260}
+            series={[
+              { key: "received", type: "line", name: "Received" },
+              { key: "disposed", type: "line", name: "Disposed" },
+            ]}
+          />
         </div>
       )}
 
       {tab === "financial" && (
         <div className="grid lg:grid-cols-2 gap-4 md:gap-6 fade-up">
-          <Panel testid="refund-funnel" title="Refund Process Funnel" subtitle="Cases by processing stage">
-            <ResponsiveContainer width="100%" height={320}>
-              <BarChart data={data.funnel} layout="vertical" margin={{ left: 20 }}>
-                <CartesianGrid stroke={CHART.grid} horizontal={false} />
-                <XAxis type="number" stroke={CHART.axis} fontSize={11} tickLine={false} />
-                <YAxis type="category" dataKey="stage" stroke={CHART.axis} fontSize={11} width={90} tickLine={false} axisLine={false} />
-                <Tooltip {...tooltipStyle} />
-                <Bar dataKey="count" radius={[0, 6, 6, 0]}>
-                  {data.funnel.map((d, i) => <Cell key={i} fill={CHART.series[i % 7]} />)}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </Panel>
-          <Panel testid="sla-distribution" title="SLA Risk Distribution" subtitle="Cases by SLA status">
-            <ResponsiveContainer width="100%" height={320}>
-              <PieChart>
-                <Pie data={data.sla_dist} dataKey="count" nameKey="status" cx="50%" cy="50%" outerRadius={110} innerRadius={60} paddingAngle={3}>
-                  {data.sla_dist.map((d, i) => <Cell key={i} fill={slaColors[d.status]} />)}
-                </Pie>
-                <Tooltip {...tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-              </PieChart>
-            </ResponsiveContainer>
-          </Panel>
+          <Funnel
+            testid="refund-funnel"
+            title="Refund Process Funnel"
+            subtitle="Cases by processing stage"
+            ariaLabel="Refund process funnel"
+            stages={data.funnel}
+            nameKey="stage"
+            valueKey="count"
+            height={320}
+          />
+          <Donut
+            testid="sla-distribution"
+            title="SLA Risk Distribution"
+            subtitle="Cases by SLA status"
+            ariaLabel="SLA risk distribution"
+            rows={data.sla_dist}
+            nameKey="status"
+            valueKey="count"
+            height={320}
+          />
         </div>
       )}
 
       {tab === "cases" && (
         <Panel testid="case-register" title="Refund & Adjudication Case Register" subtitle="Sorted by ageing · click for workspace" className="fade-up">
-          <div className="max-h-[540px] overflow-y-auto scroll-thin">
+          <Histogram
+            framed={false}
+            testid="refund-age-hist"
+            ariaLabel="Refund case ageing histogram"
+            rows={(() => {
+              const buckets = { "0-30": 0, "31-60": 0, "61-90": 0, "90+": 0 };
+              (cases || []).forEach((r) => {
+                const d = Number(r.age_days) || 0;
+                if (d > 90) buckets["90+"] += 1;
+                else if (d > 60) buckets["61-90"] += 1;
+                else if (d > 30) buckets["31-60"] += 1;
+                else buckets["0-30"] += 1;
+              });
+              return Object.entries(buckets).map(([bucket, count]) => ({ bucket, count }));
+            })()}
+          />
+          <div className="max-h-[540px] overflow-y-auto scroll-thin mt-4">
             <DataTable testid="refund-cases-table" rowKey="id" onRow={async (r) => {
               const id = r.id || r.case_id || r.case_no;
               const { data: d } = await api.get(`/wave/refund/workspace/${encodeURIComponent(id)}`);

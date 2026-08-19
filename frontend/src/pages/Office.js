@@ -1,14 +1,14 @@
 import React, { useState } from "react";
-import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
-  AreaChart, Area, Cell,
-} from "recharts";
 import api from "../lib/api";
 import useFetch from "../lib/useFetch";
-import { PageHeader, Panel, KpiCard, Loader, LoadError, TabNav, DataTable, ExportBtn, CHART, tooltipStyle } from "../components/kit";
+import { PageHeader, Panel, KpiCard, Loader, LoadError, TabNav, DataTable, ExportBtn, CHART } from "../components/kit";
 import { fmtNum, fmtPct } from "../lib/api";
 import MaharashtraMap from "../components/MaharashtraMap";
 import { ArrowRight } from "lucide-react";
+import { useMetricHref } from "../lib/metricLinks";
+import CatBar from "@/components/viz/CatBar";
+import TrendChart from "@/components/viz/TrendChart";
+import Histogram from "@/components/viz/Histogram";
 
 const TABS = [
   { id: "overview", label: "Command Centre" },
@@ -19,6 +19,7 @@ const TABS = [
 ];
 
 export default function Office() {
+  const metricHref = useMetricHref();
   const { data, loading, error, refetch } = useFetch("/office/overview");
   const { data: sros } = useFetch("/office/sros");
   const { data: opt } = useFetch("/wave/office/optimiser");
@@ -46,14 +47,14 @@ export default function Office() {
         actions={<ExportBtn />} />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
-        <KpiCard testid="of-sros" label="Active SROs" value={fmtNum(k.total_sros)} sub="statewide" accent={CHART.primary} />
-        <KpiCard testid="of-wait" label="Avg Wait Time" value={k.avg_wait_min + " min"} sub="median" trend={-3.2} accent={CHART.gold} />
-        <KpiCard testid="of-util" label="Capacity Utilisation" value={fmtPct(k.capacity_utilisation)} sub="demand vs capacity" accent={CHART.saffron} />
-        <KpiCard testid="of-ftr" label="First-Time-Right" value={fmtPct(k.first_time_right)} sub="service quality" trend={1.9} accent={CHART.green} />
-        <KpiCard testid="of-completion" label="Completion Rate" value={fmtPct(k.completion_rate)} sub="registrations" trend={0.8} />
-        <KpiCard testid="of-backlog" label="Backlog" value={fmtNum(k.backlog)} sub="pending items" trend={-6.1} accent={CHART.red} />
-        <KpiCard testid="of-overloaded" label="Overloaded Offices" value={fmtNum(k.overloaded_offices)} sub=">100% utilisation" accent={CHART.red} />
-        <KpiCard testid="of-noshow" label="No-Show Rate" value={fmtPct(k.no_show_rate)} sub="appointments" trend={-1.2} />
+        <KpiCard testid="of-sros" label="Active SROs" value={fmtNum(k.total_sros)} sub="statewide" accent={CHART.primary} href={metricHref("CAP-07")} />
+        <KpiCard testid="of-wait" label="Avg Wait Time" value={k.avg_wait_min + " min"} sub="median" trend={-3.2} accent={CHART.gold} href={metricHref("SRV-04")} />
+        <KpiCard testid="of-util" label="Capacity Utilisation" value={fmtPct(k.capacity_utilisation)} sub="demand vs capacity" accent={CHART.saffron} href={metricHref("CAP-02")} />
+        <KpiCard testid="of-ftr" label="First-Time-Right" value={fmtPct(k.first_time_right)} sub="service quality" trend={1.9} accent={CHART.green} href={metricHref("SRV-02")} />
+        <KpiCard testid="of-completion" label="Completion Rate" value={fmtPct(k.completion_rate)} sub="registrations" trend={0.8} href={metricHref("SRV-01")} />
+        <KpiCard testid="of-backlog" label="Backlog" value={fmtNum(k.backlog)} sub="pending items" trend={-6.1} accent={CHART.red} href={metricHref("PEN-01")} />
+        <KpiCard testid="of-overloaded" label="Overloaded Offices" value={fmtNum(k.overloaded_offices)} sub=">100% utilisation" accent={CHART.red} href={metricHref("CAP-06")} />
+        <KpiCard testid="of-noshow" label="No-Show Rate" value={fmtPct(k.no_show_rate)} sub="appointments" trend={-1.2} href={metricHref("SRV-07")} />
       </div>
 
       <TabNav tabs={TABS} active={tab} onChange={setTab} testid="office-tabs" />
@@ -69,54 +70,86 @@ export default function Office() {
               scale={[[0, "#10B981"], [30, "#FBBF24"], [55, "#F97316"], [80, "#EF4444"]]}
             />
           </Panel>
-          <Panel testid="overloaded-list" title="Most Overloaded Offices" subtitle="Utilisation > 100%">
-            <div className="max-h-[440px] overflow-y-auto scroll-thin">
-              <DataTable testid="overloaded-table" rowKey="id" columns={[
+          <CatBar
+            testid="overloaded-list"
+            title="Most Overloaded Offices"
+            subtitle="Utilisation > 100% · dashed line = 100%"
+            ariaLabel="Overloaded offices utilisation with 100 percent reference"
+            layout="vertical"
+            height={280}
+            rows={(data.overloaded || []).slice(0, 8).map((r) => ({
+              name: r.code, utilisation: r.utilisation, code: r.code,
+            }))}
+            nameKey="name"
+            valueKey="utilisation"
+            referenceX={100}
+            table={{
+              testid: "overloaded-table",
+              rowKey: "id",
+              rows: data.overloaded || [],
+              columns: [
                 { key: "code", label: "SRO" },
                 { key: "district", label: "District" },
                 { key: "utilisation", label: "Util", render: (r) => <span className="font-bold text-[var(--crit)]">{r.utilisation}%</span> },
                 { key: "wait_p90", label: "P90 Wait", render: (r) => r.wait_p90 + "m" },
-              ]} rows={data.overloaded} />
-            </div>
-          </Panel>
+              ],
+            }}
+          />
         </div>
       )}
 
       {tab === "queue" && (
         <div className="grid lg:grid-cols-2 gap-4 md:gap-6 fade-up">
-          <Panel testid="demand-series" title="Weekly Demand vs Capacity" subtitle="Citizen arrivals">
-            <ResponsiveContainer width="100%" height={300}>
-              <AreaChart data={data.demand_series} margin={{ left: -10, right: 10 }}>
-                <defs><linearGradient id="gArr" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={CHART.primary} stopOpacity={0.5} /><stop offset="100%" stopColor={CHART.primary} stopOpacity={0} /></linearGradient></defs>
-                <CartesianGrid stroke={CHART.grid} vertical={false} />
-                <XAxis dataKey="day" stroke={CHART.axis} fontSize={11} tickLine={false} />
-                <YAxis stroke={CHART.axis} fontSize={11} tickLine={false} axisLine={false} />
-                <Tooltip {...tooltipStyle} />
-                <Area type="monotone" dataKey="arrivals" stroke={CHART.primary} strokeWidth={2.5} fill="url(#gArr)" name="Arrivals" />
-                <Area type="monotone" dataKey="capacity" stroke={CHART.gold} strokeWidth={1.5} strokeDasharray="5 4" fill="none" name="Capacity" />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </Panel>
-          <Panel testid="hourly-queue" title="Intraday Wait & Queue" subtitle="By hour of day">
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={data.hourly} margin={{ left: -10, right: 10 }}>
-                <CartesianGrid stroke={CHART.grid} vertical={false} />
-                <XAxis dataKey="hour" stroke={CHART.axis} fontSize={11} tickLine={false} />
-                <YAxis stroke={CHART.axis} fontSize={11} tickLine={false} axisLine={false} />
-                <Tooltip {...tooltipStyle} />
-                <Bar dataKey="wait" fill={CHART.saffron} radius={[5, 5, 0, 0]} name="Wait (min)" />
-                <Bar dataKey="queue" fill={CHART.primary} radius={[5, 5, 0, 0]} name="Queue len" />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-              </BarChart>
-            </ResponsiveContainer>
-          </Panel>
+          <TrendChart
+            testid="demand-series"
+            title="Weekly Demand vs Capacity"
+            subtitle="Citizen arrivals"
+            ariaLabel="Demand versus capacity"
+            rows={data.demand_series}
+            xKey="day"
+            height={300}
+            kind="composed"
+            series={[
+              { key: "arrivals", type: "area", name: "Arrivals" },
+              { key: "capacity", type: "line", name: "Capacity", dashed: true, fill: "none" },
+            ]}
+          />
+          <CatBar
+            testid="hourly-queue"
+            title="Intraday Wait & Queue"
+            subtitle="By hour of day"
+            ariaLabel="Hourly wait and queue"
+            rows={data.hourly}
+            nameKey="hour"
+            height={300}
+            bars={[
+              { key: "wait", name: "Wait (min)" },
+              { key: "queue", name: "Queue len" },
+            ]}
+          />
         </div>
       )}
 
       {tab === "scorecard" && (
         <Panel testid="sro-scorecards" title="Sub-Registrar Office Scorecards" subtitle="Multidimensional performance" className="fade-up">
-          <div className="max-h-[540px] overflow-y-auto scroll-thin">
+          <Histogram
+            framed={false}
+            testid="sro-score-hist"
+            ariaLabel="SRO score distribution"
+            rows={(() => {
+              const buckets = { "0-59": 0, "60-69": 0, "70-79": 0, "80-89": 0, "90-100": 0 };
+              (sros || []).forEach((r) => {
+                const s = Number(r.score) || 0;
+                if (s >= 90) buckets["90-100"] += 1;
+                else if (s >= 80) buckets["80-89"] += 1;
+                else if (s >= 70) buckets["70-79"] += 1;
+                else if (s >= 60) buckets["60-69"] += 1;
+                else buckets["0-59"] += 1;
+              });
+              return Object.entries(buckets).map(([bucket, count]) => ({ bucket, count }));
+            })()}
+          />
+          <div className="max-h-[540px] overflow-y-auto scroll-thin mt-4">
             <DataTable testid="sro-table" rowKey="id" columns={[
               { key: "code", label: "SRO" }, { key: "district", label: "District" },
               { key: "score", label: "Score", render: (r) => <span className="font-bold" style={{ color: r.score >= 80 ? "#10B981" : r.score >= 60 ? "#FBBF24" : "#EF4444" }}>{r.score}</span> },
@@ -175,18 +208,37 @@ export default function Office() {
       )}
 
       {tab === "reco" && (
-        <Panel title="Staffing recommendations" subtitle={opt?.disclaimer || "Human approval required"}>
-          <DataTable rowKey="sro" rows={opt?.recommendations || []} columns={[
-            { key: "sro", label: "SRO" },
-            { key: "name", label: "Name" },
-            { key: "action", label: "Action" },
-            { key: "delta_staff", label: "+Staff" },
-            { key: "expected_wait_drop_pct", label: "Wait ↓ %" },
-            { key: "approve", label: "Approve", render: (r) => (
-              <button className="btn-primary text-[11px] px-2 py-1" onClick={() => api.post(`/wave/office/optimiser/${r.sro}/approve`)}>Approve</button>
-            )},
-          ]} />
-        </Panel>
+        <CatBar
+          testid="staffing-recs"
+          title="Staffing recommendations"
+          subtitle={opt?.disclaimer || "Human approval required · wait index before/after"}
+          ariaLabel="Staffing recommendations before after paired bars"
+          rows={(opt?.recommendations || []).map((r) => ({
+            name: r.sro,
+            before: 100,
+            after: Math.max(0, 100 - (Number(r.expected_wait_drop_pct) || 0)),
+          }))}
+          nameKey="name"
+          height={280}
+          bars={[
+            { key: "before", name: "Wait index (before)" },
+            { key: "after", name: "Wait index (after)" },
+          ]}
+          table={{
+            rowKey: "sro",
+            rows: opt?.recommendations || [],
+            columns: [
+              { key: "sro", label: "SRO" },
+              { key: "name", label: "Name" },
+              { key: "action", label: "Action" },
+              { key: "delta_staff", label: "+Staff" },
+              { key: "expected_wait_drop_pct", label: "Wait ↓ %" },
+              { key: "approve", label: "Approve", render: (r) => (
+                <button className="btn-primary text-[11px] px-2 py-1" onClick={() => api.post(`/wave/office/optimiser/${r.sro}/approve`)}>Approve</button>
+              )},
+            ],
+          }}
+        />
       )}
     </div>
   );

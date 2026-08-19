@@ -5,12 +5,13 @@ import csv
 import io
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse, HTMLResponse, PlainTextResponse
 from db import db
 from auth import get_current_user
-from rbac import require_perm, effective_scope, filter_districts, parse_perspective
+from rbac import require_perm, effective_scope, filter_districts, parse_perspective, hq_query_preview_scope
 from audit import log_event
+from report_pdf import CT_PDF, build_pdf_bytes
 
 exports_router = APIRouter(prefix="/api/export", tags=["export"])
 
@@ -54,9 +55,12 @@ th {{ background: #eef3fb; }}
 async def export_executive_csv(
     user=Depends(get_current_user),
     perspective: str | None = Depends(parse_perspective),
+    division: str | None = Query(None),
+    district: str | None = Query(None),
+    office: str | None = Query(None),
 ):
     require_perm(user, "executive", "export")
-    scope = effective_scope(user, perspective)
+    scope = hq_query_preview_scope(user, division, district, office) or effective_scope(user, perspective)
     districts = filter_districts(await db.districts.find({}, {"_id": 0}).to_list(200), scope)
     buf = io.StringIO()
     w = csv.writer(buf)
@@ -84,23 +88,47 @@ async def export_executive_csv(
 async def export_executive_pdf(
     user=Depends(get_current_user),
     perspective: str | None = Depends(parse_perspective),
+    division: str | None = Query(None),
+    district: str | None = Query(None),
+    office: str | None = Query(None),
 ):
     require_perm(user, "executive", "export")
-    scope = effective_scope(user, perspective)
+    scope = hq_query_preview_scope(user, division, district, office) or effective_scope(user, perspective)
     districts = filter_districts(await db.districts.find({}, {"_id": 0}).to_list(200), scope)
     rev = sum(d["revenue_cr"] for d in districts) if districts else 0
     tgt = sum(d["target_cr"] for d in districts) if districts else 0
-    rows = "".join(
-        f"<tr><td>{d['name']}</td><td>{d['revenue_cr']}</td><td>{_pct(d['revenue_cr'], d['target_cr'])}%</td></tr>"
-        for d in sorted(districts, key=lambda x: -x["revenue_cr"])[:15]
+    if scope.get("role") == "SRO" and scope.get("office"):
+        grain = scope["office"]
+        title = f"{grain} SRO Command Centre Brief"
+    elif scope.get("role") == "JDR" and scope.get("district"):
+        grain = scope["district"]
+        title = f"{grain} District Command Centre Brief"
+    elif scope.get("role") == "DIG":
+        grain = scope.get("division") or "Statewide"
+        title = f"{grain} Division Command Centre Brief"
+    else:
+        grain = scope.get("division") or "Statewide"
+        title = "Executive Command Centre Brief"
+    lines = [
+        f"MAHA-NONDANI AI - {title}",
+        "PDF binary from report service. Not a PAdES-signed instrument.",
+        f"Officer: {user.get('email') or ''}",
+        f"Scope: {scope.get('role')} / {grain}",
+        f"Net Revenue (YTD) Cr: {round(rev, 0)}",
+        f"Target Cr: {round(tgt, 0)}",
+        f"Achievement %: {_pct(rev, tgt)}",
+        "",
+        "District | Revenue Cr | Achievement %",
+    ]
+    for d in sorted(districts, key=lambda x: -x["revenue_cr"])[:15]:
+        lines.append(f"{d['name']} | {d['revenue_cr']} | {_pct(d['revenue_cr'], d['target_cr'])}")
+    await log_event(actor=user, action="export", resource="executive", meta={"format": "pdf"})
+    data = build_pdf_bytes(lines, title=title)
+    return StreamingResponse(
+        io.BytesIO(data),
+        media_type=CT_PDF,
+        headers={"Content-Disposition": "attachment; filename=executive_brief.pdf"},
     )
-    body = f"""
-    <p><strong>Net Revenue (YTD):</strong> ₹{round(rev,0)} Cr · <strong>Target:</strong> ₹{round(tgt,0)} Cr · <strong>Achievement:</strong> {_pct(rev,tgt)}%</p>
-    <table><thead><tr><th>District</th><th>Revenue ₹Cr</th><th>Achievement</th></tr></thead><tbody>{rows}</tbody></table>
-    """
-    html = _letterhead_html("Executive Command Centre Brief", body, user.get("email") or "", scope)
-    await log_event(actor=user, action="export", resource="executive", meta={"format": "html-letterhead"})
-    return HTMLResponse(html, headers={"Content-Disposition": "inline; filename=executive_brief.html"})
 
 
 @exports_router.get("/table.csv")

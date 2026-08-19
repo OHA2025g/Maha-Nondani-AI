@@ -7,8 +7,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 from auth import get_current_user
 from db import db
+from config.kpi_governance import collision_tile_meta
 from metrics import stamp_kpis
-from rbac import effective_scope, parse_perspective, require_perm
+from rbac import effective_scope, filter_sros, parse_perspective, require_perm
+from sro_scope import sro_option_rows
 from seed import HIGH_VALUE_INR, SLOTS
 
 mis_router = APIRouter(prefix="/api", tags=["mis"])
@@ -25,7 +27,7 @@ WORKSPACE_IDS = {
     8: {"RSK-01", "RSK-02", "RSK-04", "RSK-13", "RSK-14"},
     9: {"REG-16", "REG-03", "REG-14"},
     11: {"RSK-12", "RSK-15"},
-    12: {"PAY-01", "PAY-02", "PAY-04", "PAY-05"},
+    12: {"PAY-01", "PAY-02", "PAY-04", "PAY-05", "PAY-06"},
     14: {"DQA-07"},
 }
 
@@ -325,12 +327,12 @@ def query_match(
     land_type=None, service_type=None, officer=None, gender=None,
     age_group=None, slot=None, age_bucket=None, reason=None,
     value_range=None, deface_status=None, inspection_team=None,
-    audit_year=None, data_field=None,
+    audit_year=None, data_field=None, sro_aliases=None,
 ) -> dict:
     m = rbac_match(scope)
     mapping = {
         "fy": fy, "year": year, "quarter": quarter, "month": month, "date": date,
-        "division": division, "district": district, "sro": sro,
+        "division": division, "district": district,
         "urban_rural": urban_rural, "block": block, "municipality": municipality,
         "document_type": document_type, "property_type": property_type,
         "land_type": land_type, "service_type": service_type, "officer": officer,
@@ -350,6 +352,12 @@ def query_match(
                 m[k] = vv
         else:
             m[k] = vv
+    aliases = [a for a in (sro_aliases or ([sro] if sro else [])) if a]
+    if aliases:
+        if len(aliases) == 1:
+            m["$or"] = [{"sro": aliases[0]}, {"sro_code": aliases[0]}]
+        else:
+            m["$or"] = [{"sro": {"$in": aliases}}, {"sro_code": {"$in": aliases}}]
     if _q(data_field):
         m["missing_fields"] = _q(data_field)
     return m
@@ -674,7 +682,7 @@ async def executive_mis(
         if val is None:
             val = 0
         rel = {k: related[k] for k in spec["related"] if k in related}
-        sections_map[sid]["items"].append({
+        item = {
             "id": spec["id"],
             "objective": spec["objective"],
             "kpi": spec["kpi"],
@@ -683,7 +691,9 @@ async def executive_mis(
             "related": rel,
             "workspace_id": spec["workspace_id"],
             "filters": spec["filters"],
-        })
+        }
+        item.update(collision_tile_meta(spec["id"]))
+        sections_map[sid]["items"].append(item)
     filters_applied = {k: v for k, v in match.items()}
     mapping = {it["id"]: it["id"] for sec in sections_map.values() for it in sec["items"] if it["id"] in (
         "REV-08", "REV-07", "REG-11", "REG-12", "REG-13", "REG-14", "REG-15", "REG-16",
@@ -745,4 +755,6 @@ async def mis_dimensions(
     for k, v in list(dim.items()):
         dim[k] = sorted([x for x in (v or []) if x is not None], key=lambda x: str(x))
     dim["data_fields"] = ["party_name", "property_address", "consideration", "survey_no", "aadhaar"]
+    offices = filter_sros(await db.sros.find({}, {"_id": 0, "code": 1, "name": 1, "district": 1}).to_list(500), scope)
+    dim["sro_options"] = sro_option_rows(offices)
     return {"scope": {"role": scope.get("role"), "district": scope.get("district")}, "dimensions": dim}

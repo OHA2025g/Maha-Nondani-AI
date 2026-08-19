@@ -1,6 +1,9 @@
-import React from "react";
-import { Loader2, ArrowUpRight, ArrowDownRight, Download } from "lucide-react";
-import { downloadExport } from "../lib/api";
+import React, { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Loader2, ArrowUpRight, ArrowDownRight, Download, MoreHorizontal, ScanSearch } from "lucide-react";
+import api, { downloadExport } from "../lib/api";
+import { formatApiError, metricIdFromHref } from "../lib/metricQuery";
+import { useDrillOptional } from "../lib/drillContext";
 
 export const CHART = {
   grid: "var(--chart-grid)",
@@ -13,7 +16,26 @@ export const CHART = {
   amber: "#FBBF24",
   purple: "#8B5CF6",
   teal: "#14B8A6",
-  series: ["#2E6BE6", "#D4AF37", "#10B981", "#EA580C", "#8B5CF6", "#14B8A6", "#EF4444"],
+  cat: [
+    "var(--viz-cat-1)",
+    "var(--viz-cat-2)",
+    "var(--viz-cat-3)",
+    "var(--viz-cat-4)",
+    "var(--viz-cat-5)",
+    "var(--viz-cat-6)",
+  ],
+  seq: [
+    "var(--viz-seq-1)",
+    "var(--viz-seq-2)",
+    "var(--viz-seq-3)",
+    "var(--viz-seq-4)",
+    "var(--viz-seq-5)",
+  ],
+  diverging: {
+    neg: "var(--viz-div-neg)",
+    mid: "var(--viz-div-mid)",
+    pos: "var(--viz-div-pos)",
+  },
 };
 
 export const SEV_COLOR = {
@@ -36,7 +58,7 @@ export function Loader({ label = "Loading intelligence…" }) {
 }
 
 export function LoadError({ error, onRetry }) {
-  const message = typeof error === "string" ? error : "Unable to load module data.";
+  const message = formatApiError(error);
   return (
     <div className="flex flex-col items-center justify-center py-24 text-center px-6" data-testid="load-error">
       <div className="panel panel-hi p-6 max-w-md w-full">
@@ -81,21 +103,126 @@ export function Panel({ title, subtitle, actions, children, className = "", test
   );
 }
 
-export function KpiCard({ label, value, sub, trend, accent = "var(--primary)", testid, meta, onExplain, onTrace, selected }) {
+export function KpiCard({ label, value, sub, trend, accent = "var(--primary)", testid, meta, onExplain, onTrace, selected, href, metricId }) {
+  const navigate = useNavigate();
+  const drill = useDrillOptional();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
   const up = trend != null && trend >= 0;
   const matched = meta?.certify_match === true;
-  const activate = onExplain || onTrace;
+  const id = metricId || metricIdFromHref(href);
+  const interactive = Boolean(onExplain || onTrace || href);
+
+  const openPage = () => {
+    if (href) navigate(href);
+  };
+  const inspect = () => {
+    if (onExplain) onExplain();
+    else if (drill && id) drill.setMetricId(id);
+    else if (onTrace) onTrace();
+  };
+  const activate = () => {
+    if (href) openPage();
+    else if (onExplain) onExplain();
+    else if (onTrace) onTrace();
+  };
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onDoc = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [menuOpen]);
+
+  const stop = (e) => e.stopPropagation();
+  const exportCsv = () => {
+    if (!id) return;
+    const fy = drill?.fy ? `?fy=${encodeURIComponent(drill.fy)}` : "";
+    downloadExport(`/metrics/${encodeURIComponent(id)}/export.csv${fy}`, `${id}_export.csv`).catch(() => {});
+  };
+  const setAlert = () => {
+    if (!id) return;
+    api.post(`/metrics/${encodeURIComponent(id)}/alerts`, { direction: "above", note: label }).catch(() => {});
+    setMenuOpen(false);
+  };
+  const addToReport = () => {
+    if (!id) return;
+    api.post(`/metrics/${encodeURIComponent(id)}/report-items`, { pack: "draft" }).catch(() => {});
+    setMenuOpen(false);
+  };
+
   return (
-    <div className={`kpi p-4 md:p-5 fade-up ${selected ? "kpi-selected" : ""}`} data-testid={testid}
-      onClick={activate} style={activate ? { cursor: "pointer" } : undefined}
-      role={activate ? "button" : undefined} tabIndex={activate ? 0 : undefined}
-      aria-pressed={activate ? Boolean(selected) : undefined}
-      onKeyDown={activate ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(); } } : undefined}>
-      <div className="flex items-center justify-between">
+    <div
+      className={`kpi p-4 md:p-5 fade-up relative ${selected ? "kpi-selected" : ""}`}
+      data-testid={testid}
+      onClick={interactive ? activate : undefined}
+      style={interactive ? { cursor: "pointer" } : undefined}
+      role={interactive ? "button" : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      aria-pressed={interactive ? Boolean(selected) : undefined}
+      aria-label={href ? `Open ${label}` : label}
+      onKeyDown={interactive ? (e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(); }
+      } : undefined}
+    >
+      <div className="flex items-center justify-between gap-2">
         <span className="label-xs">{label}</span>
-        <span className="h-2 w-2 rounded-full" style={{ background: matched ? "var(--low)" : accent }} />
+        <span className="flex items-center gap-1">
+          {(onExplain || href) && (
+            <button
+              type="button"
+              className="btn-ghost p-1"
+              data-testid={testid ? `${testid}-inspect` : undefined}
+              aria-label={`Inspect ${label}`}
+              title="Inspect"
+              onClick={(e) => { stop(e); inspect(); }}
+            >
+              <ScanSearch size={13} />
+            </button>
+          )}
+          {href && (
+            <div className="relative" ref={menuRef}>
+              <button
+                type="button"
+                className="btn-ghost p-1"
+                aria-label={`Actions for ${label}`}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                onClick={(e) => { stop(e); setMenuOpen((o) => !o); }}
+              >
+                <MoreHorizontal size={13} />
+              </button>
+              {menuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full mt-1 z-20 min-w-[10.5rem] panel p-1 shadow-lg"
+                  onClick={stop}
+                >
+                  <button type="button" role="menuitem" className="w-full text-left text-xs px-2 py-1.5 hover:bg-[var(--surface)]" onClick={() => { setMenuOpen(false); inspect(); }}>Explain</button>
+                  <button type="button" role="menuitem" className="w-full text-left text-xs px-2 py-1.5 hover:bg-[var(--surface)]" onClick={() => { setMenuOpen(false); openPage(); }}>Compare</button>
+                  <button type="button" role="menuitem" className="w-full text-left text-xs px-2 py-1.5 hover:bg-[var(--surface)]" onClick={() => { setMenuOpen(false); exportCsv(); }}>Export</button>
+                  <button type="button" role="menuitem" className="w-full text-left text-xs px-2 py-1.5 hover:bg-[var(--surface)]" data-testid={testid ? `${testid}-set-alert` : "kpi-set-alert"} onClick={() => { stop({ stopPropagation() {} }); setAlert(); }}>Set Alert</button>
+                  <button type="button" role="menuitem" className="w-full text-left text-xs px-2 py-1.5 hover:bg-[var(--surface)]" data-testid={testid ? `${testid}-add-report` : "kpi-add-report"} onClick={() => { stop({ stopPropagation() {} }); addToReport(); }}>Add to Report</button>
+                  <button type="button" role="menuitem" className="w-full text-left text-xs px-2 py-1.5 hover:bg-[var(--surface)]" onClick={() => { setMenuOpen(false); openPage(); }}>Assign Action</button>
+                </div>
+              )}
+            </div>
+          )}
+          <span className="h-2 w-2 rounded-full" style={{ background: matched ? "var(--low)" : accent }} />
+        </span>
       </div>
       <div className="font-mono text-2xl md:text-[26px] font-bold mt-2 text-[var(--text)] leading-none">{value}</div>
+      {meta?.collision_status && (
+        <div
+          className="text-[10px] text-[var(--text-3)] mt-1"
+          data-testid={testid ? `${testid}-collision` : undefined}
+        >
+          {String(meta.collision_status).replace(/_/g, " ")} · catalog ID kept
+        </div>
+      )}
       <div className="flex items-center justify-between mt-2">
         {sub && <span className="text-xs text-[var(--text-3)]">{sub}</span>}
         {trend != null && (
@@ -121,7 +248,7 @@ export function Badge({ status, children }) {
 
 export function TabNav({ tabs, active, onChange, testid }) {
   return (
-    <div className="flex gap-1 border-b border-[var(--border)] mb-6 overflow-x-auto scroll-thin" data-testid={testid}>
+    <div className="flex flex-nowrap gap-1 border-b border-[var(--border)] mb-6 overflow-x-auto overflow-y-hidden scroll-x-thin" data-testid={testid}>
       {tabs.map((t) => (
         <button key={t.id} data-testid={`tab-${t.id}`} onClick={() => onChange(t.id)}
           className={`tab-item px-4 py-2.5 text-sm font-medium whitespace-nowrap ${active === t.id ? "tab-active text-[var(--text)]" : "text-[var(--text-3)] hover:text-[var(--text-2)]"}`}>
@@ -146,11 +273,15 @@ export function ExportBtn({ onClick, module = "executive" }) {
   );
 }
 
-export function DataTable({ columns, rows, testid, rowKey = "id", onRow }) {
+export function DataTable({ columns, rows, testid, rowKey = "id", onRow, windowed = false }) {
   return (
-    <div className="overflow-x-auto scroll-thin -mx-1" data-testid={testid}>
-      <table className="w-full text-sm" role="table" aria-label={testid || "data table"}>
-        <thead>
+    <div
+      className={`scroll-thin -mx-1 ${windowed ? "overflow-auto max-h-80" : "overflow-x-auto"}`}
+      data-testid={windowed ? "data-table-window" : testid}
+      data-windowed={windowed ? "true" : undefined}
+    >
+      <table className="w-full text-sm" role="table" aria-label={testid || (windowed ? "windowed data table" : "data table")}>
+        <thead className={windowed ? "sticky top-0 z-[1] bg-[var(--surface)]" : undefined}>
           <tr className="text-left" role="row">
             {columns.map((c) => (
               <th key={c.key} scope="col" className="label-xs py-2.5 px-3 border-b border-[var(--border)] whitespace-nowrap">{c.label}</th>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { MODULES, EXECUTIVE_WORKSPACES, workspacePath, isExecutivePath } from "../lib/modules";
+import { MODULES, EXECUTIVE_WORKSPACES, DIVISION_WORKSPACES, DISTRICT_WORKSPACES, SRO_WORKSPACES, workspacePath, divisionWorkspacePath, districtWorkspacePath, sroWorkspacePath, isExecutivePath } from "../lib/modules";
+import { homePathForRole } from "../lib/homePath";
 import { useAuth } from "../context/AuthContext";
 import { ShieldCheck, ChevronDown, ChevronRight } from "lucide-react";
 
@@ -8,7 +9,14 @@ export default function Sidebar({ collapsed }) {
   const loc = useLocation();
   const { user } = useAuth();
   const execActive = isExecutivePath(loc.pathname);
-  const [execOpen, setExecOpen] = useState(execActive);
+  const home = homePathForRole(user?.role);
+  const isDig = user?.role === "DIG";
+  const isJdr = user?.role === "JDR";
+  const isSro = user?.role === "SRO";
+  const workspaceItems = isDig ? DIVISION_WORKSPACES : (isJdr ? DISTRICT_WORKSPACES : (isSro ? SRO_WORKSPACES : EXECUTIVE_WORKSPACES));
+  const pathForWs = (id) => (isDig ? divisionWorkspacePath(id) : (isJdr ? districtWorkspacePath(id) : (isSro ? sroWorkspacePath(id) : workspacePath(id))));
+  // Keep Command Centre workspaces visible in the left nav by default
+  const [execOpen, setExecOpen] = useState(true);
 
   useEffect(() => {
     if (execActive) setExecOpen(true);
@@ -39,7 +47,7 @@ export default function Sidebar({ collapsed }) {
             return (
               <div key={m.key} data-testid="nav-executive-group">
                 <div className={`flex items-center rounded-lg text-sm transition-all border ${parentActive ? "bg-[var(--primary)]/15 text-[var(--text)] border-[var(--primary)]/40" : "text-[var(--text-2)] border-transparent"}`}>
-                  <NavLink to="/" data-testid="nav-executive"
+                  <NavLink to={home} data-testid="nav-executive"
                     className="flex flex-1 items-center gap-3 px-3 py-2.5 min-w-0 nav-hover rounded-lg"
                     title={m.label}>
                     <Icon size={16} className={`shrink-0 ${parentActive ? "text-[var(--primary)]" : ""}`} />
@@ -59,16 +67,35 @@ export default function Sidebar({ collapsed }) {
                   )}
                 </div>
                 {!collapsed && execOpen && (
-                  <div id="executive-submenu" className="mt-0.5 ml-3 pl-3 border-l border-[var(--border)] space-y-0.5" role="group" aria-label="Command Centre workspaces">
-                    <NavLink to="/" end data-testid="nav-executive-overview"
+                  <div id="executive-submenu" className="mt-0.5 ml-3 pl-3 border-l border-[var(--border)] space-y-0.5 max-h-[min(70vh,32rem)] overflow-y-auto scroll-thin" role="group" aria-label="Command Centre workspaces">
+                    <NavLink to={home} end data-testid="nav-executive-overview"
                       className={({ isActive }) =>
                         `block px-2.5 py-1.5 rounded-md text-[12px] transition-all ${isActive ? "bg-[var(--primary)]/20 text-[var(--text)] font-medium" : "text-[var(--text-3)] nav-hover"}`}>
                       Overview
                     </NavLink>
-                    {EXECUTIVE_WORKSPACES.map((w) => (
+                    {!isDig && !isJdr && !isSro && (
+                      <>
+                        <NavLink to="/division" data-testid="nav-division-preview"
+                          className={({ isActive }) =>
+                            `block px-2.5 py-1.5 rounded-md text-[12px] transition-all ${isActive ? "bg-[var(--primary)]/20 text-[var(--text)] font-medium" : "text-[var(--text-3)] nav-hover"}`}>
+                          Division preview
+                        </NavLink>
+                        <NavLink to="/district" data-testid="nav-district-preview"
+                          className={({ isActive }) =>
+                            `block px-2.5 py-1.5 rounded-md text-[12px] transition-all ${isActive ? "bg-[var(--primary)]/20 text-[var(--text)] font-medium" : "text-[var(--text-3)] nav-hover"}`}>
+                          District preview
+                        </NavLink>
+                        <NavLink to="/sro" data-testid="nav-sro-preview"
+                          className={({ isActive }) =>
+                            `block px-2.5 py-1.5 rounded-md text-[12px] transition-all ${isActive ? "bg-[var(--primary)]/20 text-[var(--text)] font-medium" : "text-[var(--text-3)] nav-hover"}`}>
+                          SRO preview
+                        </NavLink>
+                      </>
+                    )}
+                    {workspaceItems.map((w) => (
                       <NavLink
                         key={w.id}
-                        to={workspacePath(w.id)}
+                        to={pathForWs(w.id)}
                         data-testid={`nav-workspace-${w.id}`}
                         title={w.name}
                         className={({ isActive }) =>

@@ -2,8 +2,11 @@ import React, { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import useFetch from "../lib/useFetch";
 import { Panel, Loader, LoadError } from "../components/kit";
+import Donut from "@/components/viz/Donut";
+import SparkCell from "@/components/viz/SparkCell";
 import { useDrill } from "../lib/drillContext";
 import { workspacePath } from "../lib/modules";
+import { metricHref } from "../lib/metricLinks";
 import MisFilters, { misQueryString } from "../components/MisFilters";
 
 function fmtVal(v, unit) {
@@ -26,6 +29,10 @@ export default function MisRegister() {
   if (loading && !data) return <Loader label="Loading KPI register…" />;
   if (error || !data) return <LoadError error={error} onRetry={refetch} />;
 
+  const sectionRollup = (data.sections || []).map((sec) => ({
+    name: sec.title, value: (sec.items || []).length,
+  }));
+
   return (
     <div className="fade-up" data-testid="mis-register">
       <p className="text-xs text-[var(--text-3)] mb-3">
@@ -34,6 +41,12 @@ export default function MisRegister() {
       <div data-testid="mis-filters-host">
         <MisFilters filters={filters} onChange={setFilters} />
       </div>
+      <Donut
+        testid="mis-section-donut"
+        title="Register mix"
+        ariaLabel="KPI count by register section"
+        rows={sectionRollup}
+      />
       {(data.sections || []).map((sec) => (
         <Panel key={sec.id} title={sec.title} className="mb-4" testid={`mis-section-${sec.id}`}>
           <div className="overflow-x-auto">
@@ -43,6 +56,7 @@ export default function MisRegister() {
                   <th className="py-2 pr-3">Objective</th>
                   <th className="py-2 pr-3">KPI</th>
                   <th className="py-2 pr-3">Value</th>
+                  <th className="py-2 pr-3">Trend</th>
                   <th className="py-2">Workspace</th>
                 </tr>
               </thead>
@@ -54,7 +68,15 @@ export default function MisRegister() {
                     data-testid={`mis-kpi-${it.id}`}
                   >
                     <td className="py-2 pr-3">{it.objective}</td>
-                    <td className="py-2 pr-3">{it.kpi} <span className="text-[10px] text-[var(--text-3)]">{it.id}</span></td>
+                    <td className="py-2 pr-3">
+                      {it.kpi}{" "}
+                      <span className="text-[10px] text-[var(--text-3)]">{it.id}</span>
+                      {it.collision_status && (
+                        <span className="ml-1 text-[10px] text-[var(--text-3)]" data-testid={`mis-kpi-${it.id}-collision`}>
+                          {String(it.collision_status).replace(/_/g, " ")} · catalog ID kept
+                        </span>
+                      )}
+                    </td>
                     <td className="py-2 pr-3">
                       <button
                         type="button"
@@ -63,6 +85,18 @@ export default function MisRegister() {
                       >
                         {fmtVal(it.value, it.unit)} {it.unit !== "count" ? it.unit : ""}
                       </button>
+                      <Link className="ml-2 text-[10px] text-[var(--primary)]" to={metricHref(it.id, drill)}>Open</Link>
+                    </td>
+                    <td className="py-2 pr-3 w-28">
+                      <SparkCell
+                        framed={false}
+                        testid={`mis-spark-${it.id}`}
+                        ariaLabel={`${it.id} related values`}
+                        height={28}
+                        rows={Object.entries(it.related || {}).map(([name, value]) => ({
+                          name, value: typeof value === "number" ? value : 0,
+                        }))}
+                      />
                     </td>
                     <td className="py-2">
                       <Link className="text-xs text-[var(--primary)]" to={workspacePath(it.workspace_id)}>

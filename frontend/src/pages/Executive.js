@@ -1,19 +1,23 @@
 import React, { useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
-import {
-  ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
-  BarChart, Bar, Cell, Legend, PieChart, Pie,
-} from "recharts";
+import { Navigate, useSearchParams } from "react-router-dom";
 import useFetch from "../lib/useFetch";
 import api, { fmtCr, fmtNum, fmtPct, downloadExport } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useDrill } from "../lib/drillContext";
 import { useDrillPayload } from "../components/DrillInspector";
 import { OVERVIEW_KPI_METRICS, SYSTEM_TO_METRIC, ACTION_METRIC } from "../lib/drillLinks";
-import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, DataTable, ExportBtn, CHART, tooltipStyle } from "../components/kit";
+import { metricHref } from "../lib/metricLinks";
+import { defaultSroOffice } from "../lib/modules";
+import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, DataTable, ExportBtn, CHART } from "../components/kit";
 import MaharashtraMap from "../components/MaharashtraMap";
 import MisRegister from "./MisRegister";
 import { AlertTriangle, Download } from "lucide-react";
+import RankedBar from "@/components/viz/RankedBar";
+import DivergingBar from "@/components/viz/DivergingBar";
+import TrendChart from "@/components/viz/TrendChart";
+import CatBar from "@/components/viz/CatBar";
+import ScatterPlot from "@/components/viz/ScatterPlot";
+import Donut from "@/components/viz/Donut";
 
 function BenchmarkPanel({ onPeer }) {
   const [rows, setRows] = React.useState([]);
@@ -21,10 +25,30 @@ function BenchmarkPanel({ onPeer }) {
     api.get("/wave/executive/benchmarks").then((r) => setRows(r.data.peers || [])).catch(() => {});
   }, []);
   return (
-    <DataTable rowKey="state" onRow={(r) => onPeer && onPeer(r.state)} rows={rows} columns={[
-      { key: "state", label: "State / peer" },
-      { key: "achievement", label: "Ach %", render: (r) => `${r.achievement}%${r.self ? " (self)" : ""}` },
-    ]} />
+    <RankedBar
+      testid="peer-benchmarks"
+      title="National / peer benchmarks (sandbox)"
+      subtitle="Self highlighted"
+      ariaLabel="Peer achievement ranked bars"
+      rows={rows.map((r) => ({
+        name: r.state,
+        value: r.achievement,
+        self: r.self,
+        state: r.state,
+        achievement: r.achievement,
+      }))}
+      highlightKey="self"
+      onSelect={(r) => onPeer && onPeer(r.state || r.name)}
+      table={{
+        rowKey: "state",
+        onRow: (r) => onPeer && onPeer(r.state),
+        rows,
+        columns: [
+          { key: "state", label: "State / peer" },
+          { key: "achievement", label: "Ach %", render: (r) => `${r.achievement}%${r.self ? " (self)" : ""}` },
+        ],
+      }}
+    />
   );
 }
 
@@ -44,7 +68,7 @@ function dim(active, match) {
 }
 
 export default function Executive() {
-  const { user, role } = useAuth();
+  const { user, role, previewDivision, previewDistrict, previewOffice } = useAuth();
   const drill = useDrill();
   const [searchParams] = useSearchParams();
   const { data, loading, error, refetch } = useFetch(`/executive/overview?fy=${encodeURIComponent(drill.fy)}`);
@@ -69,6 +93,20 @@ export default function Executive() {
       drill.consumeTab();
     }
   }, [drill.requestedTab, drill]);
+
+  if (user?.role === "DIG" || (user?.role === "IGR-HQ" && role === "DIG")) {
+    const q = previewDivision ? `?division=${encodeURIComponent(previewDivision)}` : "";
+    return <Navigate to={`/division${q}`} replace />;
+  }
+  if (user?.role === "JDR" || (user?.role === "IGR-HQ" && role === "JDR")) {
+    const q = previewDistrict ? `?district=${encodeURIComponent(previewDistrict)}` : "";
+    return <Navigate to={`/district${q}`} replace />;
+  }
+  if (user?.role === "SRO" || (user?.role === "IGR-HQ" && role === "SRO")) {
+    const dist = previewDistrict || "Pune";
+    const office = previewOffice || defaultSroOffice(dist);
+    return <Navigate to={`/sro?district=${encodeURIComponent(dist)}&office=${encodeURIComponent(office)}`} replace />;
+  }
 
   if (loading) return <Loader />;
   if (error || !data) return <LoadError error={error} onRetry={refetch} />;
@@ -170,6 +208,7 @@ export default function Executive() {
             meta={meta(c.key)}
             selected={drill.metricId === OVERVIEW_KPI_METRICS[c.key]}
             onExplain={() => selectMetric(OVERVIEW_KPI_METRICS[c.key])}
+            href={metricHref(OVERVIEW_KPI_METRICS[c.key], drill)}
           />
         ))}
       </div>
@@ -188,27 +227,22 @@ export default function Executive() {
 
       {tab === "overview" && (
         <div className="grid lg:grid-cols-3 gap-4 md:gap-6 fade-up">
-          <Panel testid="revenue-trend" className="lg:col-span-2" title="Revenue vs Target Trend" subtitle="Click a month to slice KPIs · ₹ Crore">
-            <ResponsiveContainer width="100%" height={300}>
-              <AreaChart data={trend} margin={{ left: -10, right: 10, top: 10 }}
-                onClick={(s) => s?.activeLabel && drill.setSlice("period", s.activeLabel)}>
-                <defs>
-                  <linearGradient id="gRev" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={CHART.primary} stopOpacity={0.5} />
-                    <stop offset="100%" stopColor={CHART.primary} stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke={CHART.grid} vertical={false} />
-                <XAxis dataKey="period" stroke={CHART.axis} fontSize={11} tickLine={false} />
-                <YAxis stroke={CHART.axis} fontSize={11} tickLine={false} axisLine={false} />
-                <Tooltip {...tooltipStyle} />
-                <Area type="monotone" dataKey="revenue" stroke={CHART.primary} strokeWidth={2.5} fill="url(#gRev)" name="Revenue"
-                  opacity={drill.slices.period ? 0.85 : 1} />
-                <Area type="monotone" dataKey="target" stroke={CHART.gold} strokeWidth={1.5} strokeDasharray="5 4" fill="none" name="Target" />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </Panel>
+          <TrendChart
+            testid="revenue-trend"
+            title="Revenue vs Target Trend"
+            subtitle="Click a month to slice KPIs · ₹ Crore"
+            ariaLabel="Revenue versus target trend"
+            className="lg:col-span-2"
+            rows={trend}
+            xKey="period"
+            height={300}
+            kind="composed"
+            series={[
+              { key: "revenue", type: "area", name: "Revenue" },
+              { key: "target", type: "line", name: "Target", dashed: true },
+            ]}
+            onSelect={(label) => drill.setSlice("period", label)}
+          />
 
           <Panel testid="system-health" title="System Health & Trust" subtitle="Click a source system">
             <div className="space-y-3">
@@ -234,46 +268,39 @@ export default function Executive() {
             </div>
           </Panel>
 
-          <Panel testid="division-rollup" className="lg:col-span-3" title="Division Performance Rollup" subtitle="Click a bar to drill districts">
-            <ResponsiveContainer width="100%" height={280}>
-              <BarChart data={divisions} margin={{ left: -10, right: 10 }}
-                onClick={(s) => s?.activeLabel && selectDivision(s.activeLabel)}>
-                <CartesianGrid stroke={CHART.grid} vertical={false} />
-                <XAxis dataKey="division" stroke={CHART.axis} fontSize={11} tickLine={false} />
-                <YAxis stroke={CHART.axis} fontSize={11} tickLine={false} axisLine={false} />
-                <Tooltip {...tooltipStyle} />
-                <Bar dataKey="achievement" radius={[6, 6, 0, 0]} name="Achievement %">
-                  {divisions.map((d, i) => (
-                    <Cell key={i} fill={d.achievement >= 100 ? CHART.green : d.achievement >= 92 ? CHART.gold : CHART.red}
-                      opacity={dim(drill.geoLevel === "division" || drill.division, (d.division === drill.geoKey || d.division === drill.division))} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </Panel>
+          <CatBar
+            testid="division-rollup"
+            className="lg:col-span-3"
+            title="Division Performance Rollup"
+            subtitle="Click a bar to drill districts"
+            ariaLabel="Division achievement bars"
+            rows={divisions}
+            nameKey="division"
+            valueKey="achievement"
+            height={280}
+            onSelect={(r) => (r?.division || r?.name) && selectDivision(r.division || r.name)}
+          />
         </div>
       )}
 
       {tab === "revenue" && (
         <div className="grid lg:grid-cols-2 gap-4 md:gap-6 fade-up">
-          <Panel testid="division-revenue" title="Revenue by Division" subtitle="Click a division · ₹ Crore">
-            <ResponsiveContainer width="100%" height={320}>
-              <BarChart layout="vertical" data={divisions} margin={{ left: 30 }}
-                onClick={(s) => s?.activeLabel && selectDivision(s.activeLabel)}>
-                <CartesianGrid stroke={CHART.grid} horizontal={false} />
-                <XAxis type="number" stroke={CHART.axis} fontSize={11} tickLine={false} />
-                <YAxis type="category" dataKey="division" stroke={CHART.axis} fontSize={11} width={90} tickLine={false} axisLine={false} />
-                <Tooltip {...tooltipStyle} />
-                <Bar dataKey="revenue_cr" fill={CHART.primary} radius={[0, 6, 6, 0]} name="Revenue ₹Cr">
-                  {divisions.map((d, i) => (
-                    <Cell key={i} fill={CHART.primary} opacity={dim(drill.geoLevel === "division" || drill.division, d.division === drill.geoKey || d.division === drill.division)} />
-                  ))}
-                </Bar>
-                <Bar dataKey="target_cr" fill={CHART.gold} radius={[0, 6, 6, 0]} name="Target ₹Cr" />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-              </BarChart>
-            </ResponsiveContainer>
-          </Panel>
+          <CatBar
+            testid="division-revenue"
+            title="Revenue by Division"
+            subtitle="Click a division · ₹ Crore"
+            ariaLabel="Revenue and target by division"
+            rows={divisions}
+            nameKey="division"
+            layout="vertical"
+            height={320}
+            yAxisWidth={90}
+            bars={[
+              { key: "revenue_cr", name: "Revenue ₹Cr" },
+              { key: "target_cr", name: "Target ₹Cr" },
+            ]}
+            onSelect={(r) => (r?.division || r?.name) && selectDivision(r.division || r.name)}
+          />
           <Panel testid="urban-rural" title="Urban vs Rural" subtitle="Click a row to filter the map">
             <div className="space-y-3 text-sm">
               {[
@@ -307,7 +334,17 @@ export default function Executive() {
             />
           </Panel>
           <Panel testid="geo-table" title="District Table">
-            <div className="max-h-[440px] overflow-y-auto scroll-thin">
+            <RankedBar
+              framed={false}
+              testid="district-ach-summary"
+              ariaLabel="District achievement summary"
+              rows={[...geo].sort((a, b) => b.achievement - a.achievement).slice(0, 8).map((r) => ({
+                name: r.name, value: r.achievement,
+              }))}
+              nameKey="name"
+              valueKey="value"
+            />
+            <div className="max-h-[440px] overflow-y-auto scroll-thin mt-4">
               <DataTable testid="district-table" rowKey="name" onRow={(r) => selectDistrict(r.name, r.division)} columns={[
                 { key: "name", label: "District" },
                 { key: "revenue_cr", label: "₹Cr", render: (r) => fmtNum(r.revenue_cr) },
@@ -321,45 +358,67 @@ export default function Executive() {
 
       {tab === "league" && (
         <div className="grid lg:grid-cols-2 gap-4 md:gap-6 fade-up">
-          <Panel title="League table" subtitle="Click a district">
-            <DataTable rowKey="name" onRow={(r) => selectDistrict(r.name, r.division)} rows={(data.league || []).slice(0, 15)} columns={[
-              { key: "name", label: "District" },
-              { key: "achievement", label: "Ach %", render: (r) => `${r.achievement}%` },
-              { key: "growth_yoy", label: "YoY", render: (r) => `${r.growth_yoy}%` },
-            ]} />
-          </Panel>
-          <Panel title="Article mix" subtitle="Click a slice" testid="article-mix">
-            <ResponsiveContainer width="100%" height={260}>
-              <PieChart>
-                <Pie data={data.article_mix || []} dataKey="share" nameKey="article" outerRadius={90} label
-                  onClick={(_, i) => {
-                    const row = (data.article_mix || [])[i];
-                    if (row) drill.setSlice("article", row.article);
-                  }}>
-                  {(data.article_mix || []).map((row, i) => (
-                    <Cell key={i} fill={CHART.series[i % CHART.series.length]}
-                      opacity={dim(drill.slices.article, drill.slices.article === row.article)} />
-                  ))}
-                </Pie>
-                <Tooltip {...tooltipStyle} />
-              </PieChart>
-            </ResponsiveContainer>
-          </Panel>
-          <Panel title="Movers — gainers">
-            <DataTable rowKey="name" onRow={(r) => selectDistrict(r.name, r.division)} rows={data.movers?.gainers || []} columns={[
-              { key: "name", label: "District" },
-              { key: "growth_yoy", label: "YoY %", render: (r) => `${r.growth_yoy}%` },
-            ]} />
-          </Panel>
-          <Panel title="Movers — losers">
-            <DataTable rowKey="name" onRow={(r) => selectDistrict(r.name, r.division)} rows={data.movers?.losers || []} columns={[
-              { key: "name", label: "District" },
-              { key: "growth_yoy", label: "YoY %", render: (r) => `${r.growth_yoy}%` },
-            ]} />
-          </Panel>
-          <Panel title="National / peer benchmarks (sandbox)">
-            <BenchmarkPanel onPeer={(state) => drill.setSlice("peer", state)} />
-          </Panel>
+          <ScatterPlot
+            testid="league-scatter"
+            title="League table"
+            subtitle="Achievement × YoY growth"
+            ariaLabel="League scatter achievement versus growth"
+            rows={(data.league || []).slice(0, 15)}
+            xKey="achievement"
+            yKey="growth_yoy"
+            nameKey="name"
+            xName="Ach %"
+            yName="YoY %"
+            onSelect={(p) => p?.name && selectDistrict(p.name, p.division)}
+            table={{
+              rowKey: "name",
+              onRow: (r) => selectDistrict(r.name, r.division),
+              rows: (data.league || []).slice(0, 15),
+              columns: [
+                { key: "name", label: "District" },
+                { key: "achievement", label: "Ach %", render: (r) => `${r.achievement}%` },
+                { key: "growth_yoy", label: "YoY", render: (r) => `${r.growth_yoy}%` },
+              ],
+            }}
+          />
+          <Donut
+            testid="article-mix"
+            title="Article mix"
+            subtitle="Click a slice"
+            ariaLabel="Article mix share"
+            rows={data.article_mix || []}
+            nameKey="article"
+            valueKey="share"
+            height={260}
+            onSelect={(d) => d?.article && drill.setSlice("article", d.article)}
+          />
+          <div className="lg:col-span-2">
+            <DivergingBar
+              testid="movers-diverging"
+              title="Movers"
+              subtitle="Gainers and losers vs zero YoY baseline"
+              ariaLabel="District movers diverging bar"
+              mid={0}
+              rows={[
+                ...(data.movers?.gainers || []).map((r) => ({ name: r.name, value: r.growth_yoy, division: r.division })),
+                ...(data.movers?.losers || []).map((r) => ({ name: r.name, value: r.growth_yoy, division: r.division })),
+              ]}
+              onSelect={(r) => r?.name && selectDistrict(r.name, r.division)}
+              table={{
+                rowKey: "name",
+                onRow: (r) => selectDistrict(r.name, r.division),
+                rows: [
+                  ...(data.movers?.gainers || []),
+                  ...(data.movers?.losers || []),
+                ],
+                columns: [
+                  { key: "name", label: "District" },
+                  { key: "growth_yoy", label: "YoY %", render: (r) => `${r.growth_yoy}%` },
+                ],
+              }}
+            />
+          </div>
+          <BenchmarkPanel onPeer={(state) => drill.setSlice("peer", state)} />
         </div>
       )}
 
@@ -400,10 +459,18 @@ export default function Executive() {
         <Panel title="Auto-generated daily executive digest" subtitle={digest?.as_of}>
           <p className="text-[var(--text)] mb-3">{digest?.headline || "Loading…"}</p>
           <div className="text-sm text-[var(--text-2)] mb-4">Revenue {fmtCr(digest?.revenue_cr)} / Target {fmtCr(digest?.target_cr)} · Actions due: {digest?.actions_due}</div>
-          <DataTable rowKey="name" onRow={(r) => selectDistrict(r.name, r.division)} rows={digest?.watchlist || []} columns={[
-            { key: "name", label: "Watchlist district" },
-            { key: "achievement", label: "Ach %", render: (r) => `${r.achievement}%` },
-          ]} />
+          <RankedBar
+            framed={false}
+            testid="digest-watchlist-chart"
+            ariaLabel="Watchlist achievement summary"
+            rows={(digest?.watchlist || []).map((r) => ({ name: r.name, value: r.achievement }))}
+          />
+          <div className="mt-4">
+            <DataTable rowKey="name" onRow={(r) => selectDistrict(r.name, r.division)} rows={digest?.watchlist || []} columns={[
+              { key: "name", label: "Watchlist district" },
+              { key: "achievement", label: "Ach %", render: (r) => `${r.achievement}%` },
+            ]} />
+          </div>
         </Panel>
       )}
     </div>

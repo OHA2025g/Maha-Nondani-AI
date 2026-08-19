@@ -133,6 +133,8 @@ export default function MaharashtraMap({
   active,
   variant = "choropleth",
   cardFields,
+  clipToPoints = false,
+  mapTitle = "MAHARASHTRA · DISTRICTS",
 }) {
   const [hover, setHover] = useState(null);
   const byName = useMemo(() => {
@@ -146,6 +148,29 @@ export default function MaharashtraMap({
     return m;
   }, [points, labelKey]);
 
+  const clippedLayout = useMemo(() => {
+    if (!clipToPoints || !points.length) return null;
+    const names = new Set();
+    points.forEach((p) => {
+      const n = canonicalDistrict(p[labelKey]);
+      if (n) names.add(n);
+    });
+    const feats = (mhDistricts.features || []).filter((f) =>
+      names.has(f.properties.name) || names.has(canonicalDistrict(f.properties.name)),
+    );
+    if (!feats.length) return null;
+    const fit = fitChoropleth(feats);
+    const paths = feats.map((f) => ({
+      name: f.properties.name,
+      d: geometryPath(f.geometry, fit.px, fit.py),
+      centroid: centroidOf(f.geometry),
+    }));
+    return { fit, paths };
+  }, [clipToPoints, points, labelKey]);
+
+  const layout = clippedLayout ? clippedLayout.fit : CHORO;
+  const paths = clippedLayout ? clippedLayout.paths : CHORO_PATHS;
+
   const resolvedScale = scale || [[0, "#94A3B8"], [1, "#3B82F6"]];
   const activeRow = active ? (byName[canonicalDistrict(active)] || byName[active]) : null;
   const cardRow = hover || activeRow;
@@ -153,18 +178,18 @@ export default function MaharashtraMap({
   if (variant === "choropleth") {
     const mapSvg = (
       <svg
-        viewBox={`0 0 ${CHORO.W} ${CHORO.H}`}
+        viewBox={`0 0 ${layout.W} ${layout.H}`}
         preserveAspectRatio="xMidYMid meet"
         className="w-full h-auto max-h-[640px]"
         role="img"
         aria-label="Maharashtra district map"
         shapeRendering="geometricPrecision"
       >
-        <rect x="1" y="1" width={CHORO.W - 2} height={CHORO.H - 2} rx="14" fill="var(--map-fill)" stroke="var(--map-stroke)" />
+        <rect x="1" y="1" width={layout.W - 2} height={layout.H - 2} rx="14" fill="var(--map-fill)" stroke="var(--map-stroke)" />
         <text x="18" y="26" fill="var(--map-label)" fontSize="11" fontFamily="JetBrains Mono" style={{ textRendering: "geometricPrecision" }}>
-          MAHARASHTRA · DISTRICTS
+          {mapTitle}
         </text>
-        {CHORO_PATHS.map((f) => {
+        {paths.map((f) => {
           const row = byName[f.name] || byName[canonicalDistrict(f.name)];
           const v = row ? (row[valueKey] || 0) : null;
           const fill = row ? colorFor(v, resolvedScale) : "#CBD5E1";
@@ -190,12 +215,12 @@ export default function MaharashtraMap({
         })}
         {active && (() => {
           const key = canonicalDistrict(active);
-          const feat = CHORO_PATHS.find((f) => f.name === key || f.name === active);
+          const feat = paths.find((f) => f.name === key || f.name === active);
           if (!feat?.centroid || !(byName[key] || byName[active])) return null;
           return (
             <text
-              x={CHORO.px(feat.centroid.lng)}
-              y={CHORO.py(feat.centroid.lat)}
+              x={layout.px(feat.centroid.lng)}
+              y={layout.py(feat.centroid.lat)}
               textAnchor="middle"
               fill="#0f172a"
               fontSize="11"

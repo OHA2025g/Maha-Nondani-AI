@@ -493,7 +493,25 @@ async def csat_submit(score: int = 4, comment: str = "", user=Depends(get_curren
 
 @mods_router.get("/citizen/public-satisfaction")
 async def public_sat():
-    return {"page": "public", "statewide_csat": 3.7, "updated": datetime.now(timezone.utc).date().isoformat()}
+    """Aggregate-only public transparency — no PII, no drill keys."""
+    districts = await db.districts.find({}, {"_id": 0, "name": 1, "revenue_cr": 1}).to_list(50)
+    district_rows = sorted(
+        [{"name": d.get("name"), "revenue_cr": d.get("revenue_cr") or 0} for d in districts if d.get("name")],
+        key=lambda x: -x["revenue_cr"],
+    )[:12]
+    doc = await db.revenue_series.find_one({"id": "statewide"}, {"_id": 0})
+    revenue_trend = [
+        {"period": s.get("period"), "revenue": s.get("actual")}
+        for s in (doc or {}).get("series", [])
+        if s.get("type") == "actual"
+    ][-12:]
+    return {
+        "page": "public",
+        "statewide_csat": 3.7,
+        "updated": datetime.now(timezone.utc).date().isoformat(),
+        "districts": district_rows,
+        "revenue_trend": revenue_trend,
+    }
 
 
 @mods_router.get("/asr/parcels")

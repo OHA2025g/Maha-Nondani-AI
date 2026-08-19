@@ -40,6 +40,23 @@
   --graph-label: #475569;
   --input-bg: #FFFFFF;
   --band-fill: #EEF2F8;
+  /* Dataviz — categorical (identity, max 6) */
+  --viz-cat-1: #2a78d6;
+  --viz-cat-2: #eb6834;
+  --viz-cat-3: #1baf7a;
+  --viz-cat-4: #eda100;
+  --viz-cat-5: #e87ba4;
+  --viz-cat-6: #4a3aa7;
+  /* Dataviz — sequential (magnitude; light → dark) */
+  --viz-seq-1: #86b6ef;
+  --viz-seq-2: #5598e7;
+  --viz-seq-3: #2a78d6;
+  --viz-seq-4: #1c5cab;
+  --viz-seq-5: #104281;
+  /* Dataviz — diverging (polarity; gray midpoint) */
+  --viz-div-neg: #2a78d6;
+  --viz-div-mid: #f0efec;
+  --viz-div-pos: #e34948;
 }
 
 /* Existing dark theme */
@@ -79,6 +96,23 @@
   --graph-label: #9FB0CC;
   --input-bg: #141B34;
   --band-fill: #0e1730;
+  /* Dataviz — categorical (identity, max 6) */
+  --viz-cat-1: #3987e5;
+  --viz-cat-2: #d95926;
+  --viz-cat-3: #199e70;
+  --viz-cat-4: #c98500;
+  --viz-cat-5: #d55181;
+  --viz-cat-6: #9085e9;
+  /* Dataviz — sequential (opposite ramp: readable on navy cards) */
+  --viz-seq-1: #256abf;
+  --viz-seq-2: #3987e5;
+  --viz-seq-3: #6da7ec;
+  --viz-seq-4: #9ec5f4;
+  --viz-seq-5: #cde2fb;
+  /* Dataviz — diverging (polarity; gray midpoint) */
+  --viz-div-neg: #3987e5;
+  --viz-div-mid: #383835;
+  --viz-div-pos: #e66767;
 }
 
 * { border-color: var(--border); }
@@ -175,13 +209,21 @@ h1, h2, h3, h4, .font-head { font-family: 'Outfit', sans-serif; }
 .scroll-thin::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 8px; }
 .scroll-thin::-webkit-scrollbar-track { background: transparent; }
 
+.scroll-x-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+.scroll-x-thin::-webkit-scrollbar { height: 6px; width: 0; }
+.scroll-x-thin::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 8px; }
+.scroll-x-thin::-webkit-scrollbar-track { background: transparent; }
+
 .tab-item { position: relative; transition: color .15s ease; }
 .tab-active::after {
   content: '';
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -1px;
+  bottom: 0;
   height: 2px;
   background: var(--gold);
   border-radius: 2px;

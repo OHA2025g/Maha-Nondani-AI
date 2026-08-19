@@ -19,6 +19,13 @@ import Admin from "@/pages/Admin";
 import AdminData from "@/pages/AdminData";
 import PendingLabs from "@/pages/PendingLabs";
 import PublicPortal from "@/pages/PublicPortal";
+import MetricDetail from "@/pages/MetricDetail";
+import Division from "@/pages/Division";
+import DivisionWorkspaces from "@/pages/DivisionWorkspaces";
+import District from "@/pages/District";
+import DistrictWorkspaces from "@/pages/DistrictWorkspaces";
+import Sro from "@/pages/Sro";
+import SroWorkspaces from "@/pages/SroWorkspaces";
 
 function Protected({ children }) {
   const { user } = useAuth();
@@ -34,6 +41,12 @@ function AppRoutes() {
       <Route path="/public" element={<PublicPortal />} />
       <Route element={<Protected><Layout /></Protected>}>
         <Route path="/" element={<Executive />} />
+        <Route path="/division" element={<Division />} />
+        <Route path="/division/workspaces/:workspaceId" element={<DivisionWorkspaces />} />
+        <Route path="/district" element={<District />} />
+        <Route path="/district/workspaces/:workspaceId" element={<DistrictWorkspaces />} />
+        <Route path="/sro" element={<Sro />} />
+        <Route path="/sro/workspaces/:workspaceId" element={<SroWorkspaces />} />
         <Route path="/executive/workspaces/:workspaceId" element={<ExecutiveWorkspaces />} />
         <Route path="/forecast" element={<Forecast />} />
         <Route path="/risk" element={<Risk />} />
@@ -47,6 +60,7 @@ function AppRoutes() {
         <Route path="/admin" element={<Admin />} />
         <Route path="/admin/data" element={<AdminData />} />
         <Route path="/labs" element={<PendingLabs />} />
+        <Route path="/metrics/:metricId" element={<MetricDetail />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { ROLES } from "../lib/modules";
+import { ROLES, IGR_DIVISIONS, IGR_DISTRICTS, defaultSroOffice } from "../lib/modules";
 import { Menu, ChevronDown, LogOut, Circle, Search, Bell } from "lucide-react";
 import ThemeToggle from "./ThemeToggle";
 import api from "../lib/api";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 export default function Topbar({ onToggleSidebar }) {
-  const { user, role, setPerspective, logout, lang, setLanguage } = useAuth();
+  const { user, role, previewDivision, previewDistrict, setPerspective, setPreviewDivision, setPreviewDistrict, setPreviewOffice, logout, lang, setLanguage } = useAuth();
+  const nav = useNavigate();
   const [open, setOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [searchQ, setSearchQ] = useState("");
@@ -111,21 +112,100 @@ export default function Topbar({ onToggleSidebar }) {
           <button data-testid="role-switch" onClick={() => setOpen((o) => !o)}
             className="btn-ghost h-9 px-3 flex items-center gap-2 text-xs">
             <span className="text-[var(--text-3)]">Perspective:</span>
-            <span className="font-semibold text-[var(--gold)]">{role}</span>
+            <span className="font-semibold text-[var(--gold)]">
+              {role}
+              {isHQ && role === "DIG" && previewDivision ? ` · ${previewDivision}` : ""}
+              {isHQ && (role === "JDR" || role === "SRO") && previewDistrict ? ` · ${previewDistrict}` : ""}
+            </span>
             <ChevronDown size={14} />
           </button>
           {open && (
-            <div className="absolute right-0 mt-2 w-48 panel panel-hi p-2 z-40 bg-[var(--surface)]">
+            <div className="absolute right-0 mt-2 w-64 panel panel-hi p-2 z-40 bg-[var(--surface)] max-h-[28rem] overflow-auto">
               <div className="label-xs px-2 py-1">Switch role view</div>
               {ROLES.map((r) => (
                 <button key={r} data-testid={`role-opt-${r}`}
                   disabled={!isHQ && r !== user?.role}
-                  onClick={() => { if (isHQ || r === user?.role) { setPerspective(r); setOpen(false); } }}
+                  onClick={() => {
+                    if (!(isHQ || r === user?.role)) return;
+                    setPerspective(r);
+                    setOpen(false);
+                    if (isHQ && r === "DIG") nav(`/division?division=${encodeURIComponent(previewDivision || "Pune")}`);
+                    if (isHQ && r === "JDR") {
+                      setPreviewDistrict(previewDistrict || "Pune");
+                      nav(`/district?district=${encodeURIComponent(previewDistrict || "Pune")}`);
+                    }
+                    if (isHQ && r === "SRO") {
+                      const dist = previewDistrict || "Pune";
+                      const office = previewOffice || defaultSroOffice(dist);
+                      setPreviewDistrict(dist);
+                      setPreviewOffice(office);
+                      nav(`/sro?district=${encodeURIComponent(dist)}&office=${encodeURIComponent(office)}`);
+                    }
+                    if (isHQ && r === "IGR-HQ") nav("/");
+                  }}
                   className={`w-full text-left px-2 py-1.5 rounded-md text-sm ${role === r ? "text-[var(--text)] bg-[var(--primary)]/15" : "text-[var(--text-2)] nav-hover"} ${!isHQ && r !== user?.role ? "opacity-40 cursor-not-allowed" : ""}`}>
                   {r}
                 </button>
               ))}
+              {isHQ && role === "DIG" && (
+                <div className="mt-1 pt-1 border-t border-[var(--border)]">
+                  <div className="label-xs px-2 py-1">Preview division</div>
+                  {IGR_DIVISIONS.map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      data-testid={`preview-div-${d}`}
+                      onClick={() => {
+                        setPreviewDivision(d);
+                        setPerspective("DIG");
+                        setOpen(false);
+                        nav(`/division?division=${encodeURIComponent(d)}`);
+                      }}
+                      className={`w-full text-left px-2 py-1.5 rounded-md text-xs ${previewDivision === d ? "text-[var(--text)] bg-[var(--primary)]/15" : "text-[var(--text-2)] nav-hover"}`}
+                    >
+                      {d}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {isHQ && (role === "JDR" || role === "SRO") && (
+                <div className="mt-1 pt-1 border-t border-[var(--border)]">
+                  <div className="label-xs px-2 py-1">Preview district</div>
+                  <select
+                    className="w-full btn-ghost text-xs px-2 py-1.5"
+                    data-testid="preview-district"
+                    value={previewDistrict || "Pune"}
+                    onChange={(e) => {
+                      const d = e.target.value;
+                      setPreviewDistrict(d);
+                      if (role === "SRO") setPreviewOffice(defaultSroOffice(d));
+                      setPerspective(role);
+                      if (role === "JDR") nav(`/district?district=${encodeURIComponent(d)}`);
+                      if (role === "SRO") {
+                        const office = defaultSroOffice(d);
+                        setPreviewOffice(office);
+                        nav(`/sro?district=${encodeURIComponent(d)}&office=${encodeURIComponent(office)}`);
+                      }
+                    }}
+                  >
+                    {IGR_DISTRICTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                  </select>
+                </div>
+              )}
               {!isHQ && <div className="text-[10px] text-[var(--text-3)] px-2 pt-1">Only IGR-HQ can switch perspectives.</div>}
+              {isHQ && (
+                <>
+                  <Link to={`/division?division=${encodeURIComponent(previewDivision || "Pune")}`} data-testid="preview-division" className="block px-2 py-1.5 text-xs text-[var(--primary)]" onClick={() => setOpen(false)}>
+                    Open Division Command Centre
+                  </Link>
+                  <Link to={`/district?district=${encodeURIComponent(previewDistrict || "Pune")}`} data-testid="preview-district-home" className="block px-2 py-1.5 text-xs text-[var(--primary)]" onClick={() => setOpen(false)}>
+                    Open District Command Centre
+                  </Link>
+                  <Link to={`/sro?district=${encodeURIComponent(previewDistrict || "Pune")}&office=${encodeURIComponent(previewOffice || defaultSroOffice(previewDistrict || "Pune"))}`} data-testid="preview-sro-home" className="block px-2 py-1.5 text-xs text-[var(--primary)]" onClick={() => setOpen(false)}>
+                    Open SRO Command Centre
+                  </Link>
+                </>
+              )}
             </div>
           )}
         </div>
