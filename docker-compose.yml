@@ -27,13 +27,12 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:
-      mongo:
-        condition: service_healthy
       redis:
         condition: service_healthy
     environment:
-      MONGO_URL: mongodb://mongo:27017
-      DB_NAME: maha_nondani
+      # Override via root `.env` for live Mongo (e.g. host:15433). Default = compose mongo service.
+      MONGO_URL: ${MONGO_URL:-mongodb://mongo:27017}
+      DB_NAME: ${DB_NAME:-maha_nondani}
       CORS_ORIGINS: "*"
       JWT_SECRET: docker-dev-jwt-change-me-7f3c9a1e5b8d2f6a
       ADMIN_EMAIL: admin@maha-nondani.gov.in
