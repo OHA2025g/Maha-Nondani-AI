@@ -5,7 +5,7 @@ import RankedBar from "@/components/viz/RankedBar";
 import Bullet from "@/components/viz/Bullet";
 import SparkCell from "@/components/viz/SparkCell";
 
-const apiBase = process.env.REACT_APP_BACKEND_URL || "http://127.0.0.1:8000";
+const apiBase = (process.env.REACT_APP_BACKEND_URL || "").replace(/\/$/, "") || "";
 
 export default function PublicPortal() {
   const [sat, setSat] = useState(null);

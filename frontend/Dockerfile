@@ -8,7 +8,7 @@ RUN yarn install --frozen-lockfile
 
 COPY . .
 
-ARG REACT_APP_BACKEND_URL=http://localhost:8000
+ARG REACT_APP_BACKEND_URL=
 ENV REACT_APP_BACKEND_URL=$REACT_APP_BACKEND_URL \
     ENABLE_HEALTH_CHECK=false \
     CI=false \

@@ -1,6 +1,8 @@
 import axios from "axios";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+// Empty REACT_APP_BACKEND_URL → same-origin `/api` (Easypanel nginx proxy).
+const API_BASE = (process.env.REACT_APP_BACKEND_URL || "").replace(/\/$/, "");
+const API = `${API_BASE}/api`;
 
 const api = axios.create({ baseURL: API });
 
