@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from "react";
-import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import useFetch from "../lib/useFetch";
 import api, { fmtCr, fmtNum, fmtPct, downloadExport } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useDrill } from "../lib/drillContext";
-import { OVERVIEW_KPI_METRICS, ACTION_METRIC } from "../lib/drillLinks";
-import { metricHref } from "../lib/metricLinks";
+import { OVERVIEW_KPI_METRICS, resolveActionMetric } from "../lib/drillLinks";
+import { useMetricHref } from "../lib/metricLinks";
 import { IGR_DIVISIONS, districtCommandPath, sroCommandPath } from "../lib/modules";
 import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, DataTable, CHART } from "../components/kit";
+import InsightPack from "../components/InsightPack";
 import MaharashtraMap from "../components/MaharashtraMap";
 import { AlertTriangle, Download } from "lucide-react";
 import RankedBar from "@/components/viz/RankedBar";
@@ -25,6 +26,7 @@ export default function Division() {
   const { user, setPreviewDivision } = useAuth();
   const nav = useNavigate();
   const drill = useDrill();
+  const toMetric = useMetricHref();
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState("overview");
   const [assigning, setAssigning] = useState(null);
@@ -96,12 +98,7 @@ export default function Division() {
     ...(data.movers?.losers || []),
   ].filter((r) => !division || r.division === division);
 
-  const hrefFor = (id) => metricHref(id, {
-    fy,
-    geoLevel: "division",
-    geoKey: division,
-    division,
-  });
+  const hrefFor = (id, extra = {}) => toMetric(id, { fy, division, ...extra });
 
   const selectDistrict = (name) => {
     drill.setDrill({ geoLevel: "district", geoKey: name, division, district: name });
@@ -124,7 +121,7 @@ export default function Division() {
         severity: a.severity,
         division: a.division,
         district: a.district,
-        metric: a.metric,
+        metric: resolveActionMetric(a.metric),
         owner: a.owner,
       });
       if (created?.id && user?.email) {
@@ -204,6 +201,8 @@ export default function Division() {
           />
         ))}
       </div>
+
+      <InsightPack module="executive" data={data} grain={division} />
 
       {runRate && (
         <div className="panel p-4 mb-4 text-sm text-[var(--text-2)] flex flex-wrap gap-4" data-testid="run-rate">
@@ -287,6 +286,20 @@ export default function Division() {
               { key: "revenue_cr", label: "₹ Cr", render: (r) => fmtNum(r.revenue_cr) },
               { key: "achievement", label: "Ach %", render: (r) => `${r.achievement}%` },
               { key: "growth_yoy", label: "YoY %", render: (r) => `${r.growth_yoy ?? "—"}%` },
+              {
+                key: "open_metric",
+                label: "Metric",
+                render: (r) => (
+                  <Link
+                    className="btn-ghost text-[11px] px-2 py-0.5"
+                    to={hrefFor("REV-08", { district: r.name })}
+                    data-testid={`dig-open-metric-${r.name}`}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    Open REV-08
+                  </Link>
+                ),
+              },
             ]}
           />
           <DivergingBar
@@ -315,6 +328,20 @@ export default function Division() {
               { key: "wait_p50", label: "Wait P50", render: (r) => r.wait_p50 != null ? `${r.wait_p50}m` : "—" },
               { key: "wait_p95", label: "Wait P95", render: (r) => r.wait_p95 != null ? `${r.wait_p95}m` : "—" },
               { key: "backlog", label: "Backlog" },
+              {
+                key: "open_metric",
+                label: "Metric",
+                render: (r) => (
+                  <Link
+                    className="btn-ghost text-[11px] px-2 py-0.5"
+                    to={hrefFor("CAP-02", { district: r.district, sro: r.code })}
+                    data-testid={`dig-sro-metric-${r.code}`}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    Open CAP-02
+                  </Link>
+                ),
+              },
             ]}
           />
         </Panel>
@@ -336,14 +363,21 @@ export default function Division() {
                   type="button"
                   className="text-sm text-[var(--text)] mt-2 font-medium text-left"
                   onClick={() => {
-                    selectDistrict(a.district);
-                    drill.setDrill({ metricId: ACTION_METRIC[a.metric] || "REV-08" });
+                    const mid = resolveActionMetric(a.metric);
+                    drill.setDrill({ metricId: mid, geoLevel: "district", geoKey: a.district, district: a.district, division: a.division || division });
+                    nav(hrefFor(mid, { district: a.district }));
                   }}
                 >
                   {a.title}
                 </button>
                 <div className="flex items-center justify-between mt-3 text-xs text-[var(--text-3)]">
-                  <span>Owner: <span className="text-[var(--text-2)]">{a.owner}</span></span>
+                  <Link
+                    className="btn-ghost px-3 py-1 text-[11px]"
+                    to={hrefFor(resolveActionMetric(a.metric), { district: a.district })}
+                    data-testid={`action-open-metric-${i}`}
+                  >
+                    Open metric
+                  </Link>
                   <button className="btn-ghost px-3 py-1 text-[11px]" data-testid={`assign-${i}`}
                     disabled={assigning === i} onClick={() => assignAction(a, i)}>
                     {assigning === i ? "Assigning…" : "Assign to JDR"}

@@ -4,9 +4,26 @@ import { Badge } from "../kit";
 import { formatValue } from "../../lib/format";
 import { fmtPct } from "../../lib/api";
 import { applicableHeroFields } from "../../lib/metricQuery";
-import { relatedMetricHref } from "../../lib/metricLinks";
+import { grainCrumbs } from "../../lib/metricLinks";
+import { grainBanners, observedSeries } from "../../lib/metricGuardrails";
 import { MetricSection } from "./MetricStates";
 import { MetricSparkline } from "./MetricVisual";
+import Bullet from "@/components/viz/Bullet";
+
+const BULLET_METRICS = new Set(["REV-08", "SRV-03"]);
+
+const STATUS_BADGE = {
+  "On Track": "Healthy",
+  Watch: "Medium",
+  "At Risk": "High",
+  Critical: "Critical",
+  "Not Applicable": "Medium",
+  "Insufficient Data": "Degraded",
+};
+
+function statusBadge(status) {
+  return STATUS_BADGE[status] || status;
+}
 
 function fmt(unit, value) {
   if (value == null || value === "") return "—";
@@ -15,19 +32,22 @@ function fmt(unit, value) {
 }
 
 export function MetricBreadcrumbs({ metric, scope }) {
-  const bits = [
-    { to: "/", label: "Command Centre" },
-    { to: relatedMetricHref(metric?.id || metric?.canonical_id, scope), label: metric?.id },
-  ];
-  if (scope?.geoKey && scope.geoLevel !== "state") {
-    bits.push({ to: null, label: `${scope.geoLevel}: ${scope.geoKey}` });
-  }
+  const crumbs = grainCrumbs({
+    metricId: metric?.id || metric?.canonical_id,
+    family: metric?.family,
+    scope,
+    returnTo: scope?.returnTo,
+  });
   return (
     <nav className="text-xs text-[var(--text-3)] flex flex-wrap gap-1 mb-3" data-testid="metric-breadcrumbs" aria-label="Breadcrumb">
-      {bits.map((b, i) => (
-        <span key={i} className="flex items-center gap-1">
+      {crumbs.map((b, i) => (
+        <span key={b.testid || i} className="flex items-center gap-1">
           {i > 0 && <span aria-hidden="true">›</span>}
-          {b.to ? <Link className="text-[var(--primary)] hover:underline" to={b.to}>{b.label}</Link> : b.label}
+          {b.current || !b.to ? (
+            <span data-testid={b.testid}>{b.label}</span>
+          ) : (
+            <Link className="text-[var(--primary)] hover:underline" data-testid={b.testid} to={b.to}>{b.label}</Link>
+          )}
         </span>
       ))}
     </nav>
@@ -56,12 +76,19 @@ export function MetricPageHeader({ metric, scope, aliasWarning }) {
           {aliasWarning}
         </div>
       )}
+      {grainBanners(metric).map((b) => (
+        <div key={b.testid} className="panel p-3 mt-3 text-sm" role="status" data-testid={b.testid}>
+          {b.text}
+        </div>
+      ))}
     </div>
   );
 }
 
 export function MetricHero({ summary, unit, loading, error, onRetry, unauthorized, insufficient, stale, sparkline }) {
   const fields = applicableHeroFields(summary, unit);
+  const spark = observedSeries(sparkline);
+  const status = summary?.status;
   return (
     <MetricSection
       enabled
@@ -75,6 +102,12 @@ export function MetricHero({ summary, unit, loading, error, onRetry, unauthorize
       stale={stale}
       empty={!loading && !error && !summary}
     >
+      <div className="flex flex-wrap items-center gap-2 mb-3" data-testid="metric-hero-status">
+        {status ? (
+          <span data-testid="metric-hero-status-chip"><Badge status={statusBadge(status)}>{status}</Badge></span>
+        ) : null}
+        {unit ? <span className="text-xs text-[var(--text-3)]" data-testid="metric-hero-unit">Unit: {unit}</span> : null}
+      </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" data-testid="metric-hero">
         {fields.map((c) => (
           <div key={c.key} className="kpi p-4" data-testid={c.testid}>
@@ -85,15 +118,21 @@ export function MetricHero({ summary, unit, loading, error, onRetry, unauthorize
           </div>
         ))}
       </div>
-      {sparkline?.length > 0 && <div className="mt-3"><MetricSparkline rows={sparkline} /></div>}
+      {spark.length > 0 && <div className="mt-3"><MetricSparkline rows={spark} /></div>}
     </MetricSection>
   );
 }
 
-export function MetricTarget({ summary, unit, enabled, loading, error, onRetry }) {
-  const s = summary || {};
+export function MetricTarget({ summary, unit, enabled, loading, error, onRetry, metricId }) {
+  const snap = summary || {};
   if (!enabled) return null;
-  const has = s.target != null;
+  const has = snap.target != null || (BULLET_METRICS.has(metricId) && (snap.current_value != null || snap.value != null || snap.achievement != null));
+  const showBullet = BULLET_METRICS.has(metricId) && (snap.current_value != null || snap.value != null || snap.achievement != null);
+  const pctMetric = unit === "%" || metricId === "REV-08" || metricId === "SRV-03";
+  const current = pctMetric
+    ? (Number(snap.achievement ?? snap.current_value ?? snap.value) || 0)
+    : (Number(snap.current_value ?? snap.value) || 0);
+  const target = pctMetric ? 100 : (Number(snap.target) || 0);
   return (
     <MetricSection
       enabled={enabled}
@@ -106,10 +145,26 @@ export function MetricTarget({ summary, unit, enabled, loading, error, onRetry }
       emptyLabel="No target for this metric"
     >
       <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
-        <div>Target: <strong className="font-mono">{fmt(unit === "%" ? "%" : unit, s.target)}</strong></div>
-        <div>Variance: <strong className="font-mono">{s.variance == null ? "—" : fmt(unit, s.variance)}</strong></div>
-        <div>Achievement: <strong className="font-mono">{s.achievement == null ? "—" : fmtPct(s.achievement)}</strong></div>
+        <div>Target: <strong className="font-mono">{fmt(pctMetric ? "%" : unit, pctMetric ? target : snap.target)}</strong></div>
+        <div>Variance: <strong className="font-mono">{snap.variance == null ? "—" : fmt(unit, snap.variance)}</strong></div>
+        <div>Achievement: <strong className="font-mono">{snap.achievement == null ? "—" : fmtPct(snap.achievement)}</strong></div>
       </div>
+      {showBullet ? (
+        <div className="mt-4" data-testid="metric-target-bullet">
+          <Bullet
+            framed={false}
+            testid="metric-bullet"
+            ariaLabel={`${metricId} value versus target`}
+            rows={[{
+              name: metricId === "REV-08" ? "Achievement vs target" : "SLA vs target",
+              value: current,
+              target,
+              bandLow: pctMetric ? 75 : Math.min(current, target) * 0.9,
+              bandHigh: pctMetric ? 95 : Math.max(current, target) * 1.05,
+            }]}
+          />
+        </div>
+      ) : null}
     </MetricSection>
   );
 }
@@ -117,14 +172,18 @@ export function MetricTarget({ summary, unit, enabled, loading, error, onRetry }
 export function MetricStatus({ summary, rec }) {
   const s = summary || {};
   const bits = [];
-  if (s.status) bits.push(["Status", s.status]);
   if (s.confidence != null) bits.push(["Confidence", `${Math.round(s.confidence * 100)}%`]);
   if (rec?.freshness || s.freshness) bits.push(["Freshness", rec?.freshness || s.freshness]);
   if (rec?.certification_status) bits.push(["Certification", rec.certification_status]);
   if (rec?.owner) bits.push(["Owner", rec.owner]);
-  if (!bits.length) return null;
+  if (!s.status && !bits.length) return null;
   return (
-    <div className="flex flex-wrap gap-4 text-sm text-[var(--text-2)] mb-4" data-testid="metric-status">
+    <div className="flex flex-wrap gap-4 text-sm text-[var(--text-2)] mb-4 items-center" data-testid="metric-status">
+      {s.status ? (
+        <span className="flex items-center gap-2" data-testid="metric-status-chip">
+          Status: <Badge status={statusBadge(s.status)}>{s.status}</Badge>
+        </span>
+      ) : null}
       {bits.map(([label, value]) => (
         <span key={label}>{label}: <strong className="text-[var(--text)]">{value}</strong></span>
       ))}

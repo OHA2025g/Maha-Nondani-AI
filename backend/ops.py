@@ -28,6 +28,35 @@ RECONCILE_NOTES = [
 ]
 
 AGE_BUCKETS = ("0–7", "8–30", "31–90", "90+")
+
+
+def normalize_age_bucket(label: str | None) -> str:
+    raw = label or ""
+    if raw in ("31+", "31–90"):
+        return "31–90"
+    return raw
+
+
+def case_in_age_bucket(case: dict, wanted: str | None) -> bool:
+    if not wanted:
+        return True
+    want = normalize_age_bucket(wanted)
+    raw = case.get("age_bucket") or case.get("ageBucket")
+    if raw:
+        return normalize_age_bucket(raw) == want
+    try:
+        age = int(case.get("age_days") or case.get("age") or 0)
+    except (TypeError, ValueError):
+        age = 0
+    if want == "0–7":
+        return age <= 7
+    if want == "8–30":
+        return 8 <= age <= 30
+    if want == "31–90":
+        return 31 <= age <= 90
+    if want == "90+":
+        return age > 90
+    return True
 REFUND_STAGES = ("Intake", "Scrutiny", "Clarification", "Approval", "Payment")
 MONTH_ORDER = ("Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar")
 OPS_FACTS_IDS = ("SRV-06", "SRV-11", "CAP-09", "REG-15")
@@ -334,12 +363,14 @@ def service_funnel(snap: dict, slots: list | None = None) -> list[dict]:
 
 
 def refund_stage_funnel(cases: list) -> list[dict]:
+    """PEN-07 funnel stages are refund_cases.stage names only (Intake…Payment)."""
     rows = []
     for st in REFUND_STAGES:
         rows.append({
             "stage": st, "id": "PEN-07",
             "count": len([c for c in (cases or []) if c.get("stage") == st]),
             "attribution": "descriptive",
+            "source_field": "refund_cases.stage",
         })
     return rows
 
@@ -396,7 +427,10 @@ def wait_histogram(sros: list, facts: list | None = None) -> list[dict]:
             if v < hi:
                 hist[i] += 1
                 break
-    return [{"bucket": labels[i], "count": hist[i], "attribution": "descriptive"} for i in range(len(labels))]
+    return [
+        {"bucket": labels[i], "count": hist[i], "attribution": "descriptive"}
+        for i in range(len(labels)) if hist[i] > 0
+    ]
 
 
 def slot_heatmap(slots: list) -> list[dict]:
@@ -434,6 +468,8 @@ def counter_heatmap(sros: list) -> list[dict]:
     for s in sros or []:
         rows.append({
             "district": s.get("district"),
+            "code": s.get("code"),
+            "sro": s.get("code"),
             "article": s.get("code") or s.get("name"),
             "value": s.get("utilisation"),
             "attribution": "descriptive",
@@ -450,9 +486,9 @@ def age_heatmap(districts: list, snap: dict) -> list[dict]:
     share30 = float(gt30) / total if total else 0.18
     for d in districts or []:
         p = d.get("pendency") or 0
-        rows.append({"district": d.get("name"), "article": "0–7", "value": round(max(p - p * share7, 0), 0), "attribution": "descriptive"})
-        rows.append({"district": d.get("name"), "article": "8–30", "value": round(max(p * share7 - p * share30, 0), 0), "attribution": "descriptive"})
-        rows.append({"district": d.get("name"), "article": "31+", "value": round(p * share30, 0), "attribution": "descriptive"})
+        rows.append({"district": d.get("name"), "ageBucket": "0–7", "article": "0–7", "value": round(max(p - p * share7, 0), 0), "attribution": "descriptive"})
+        rows.append({"district": d.get("name"), "ageBucket": "8–30", "article": "8–30", "value": round(max(p * share7 - p * share30, 0), 0), "attribution": "descriptive"})
+        rows.append({"district": d.get("name"), "ageBucket": "31–90", "article": "31+", "value": round(p * share30, 0), "attribution": "descriptive"})
     return rows
 
 

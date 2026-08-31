@@ -3,6 +3,7 @@ import { Navigate } from "react-router-dom";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { PageHeader, Panel, Loader, Badge, TabNav, DataTable } from "../components/kit";
+import InsightPack from "../components/InsightPack";
 import RankedBar from "@/components/viz/RankedBar";
 import NodeLink from "@/components/viz/NodeLink";
 import Pareto from "@/components/viz/Pareto";
@@ -83,6 +84,7 @@ export default function AdminData() {
       <PageHeader testid="admin-data-header" title="Data & Connectors"
         subtitle="ETL fixtures + Phase B dual-run → promote live. Sync alone never marks live." />
       {msg && <div className="text-sm text-[var(--primary)] mb-3">{msg}</div>}
+      <InsightPack module="admin-data" extra={{ connectors, dq }} />
       <TabNav tabs={TABS} active={tab} onChange={setTab} />
 
       {tab === "connectors" && (

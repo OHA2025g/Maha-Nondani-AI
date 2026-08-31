@@ -34,7 +34,7 @@ export default function TrendChart({
   const marks = Array.isArray(series) && series.length
     ? series.slice(0, 6)
     : [{ key: valueKey, type: kind === "area" ? "area" : "line", name: valueKey }];
-  const showLegend = legend != null ? legend : marks.length >= 2;
+  const showLegend = legend != null ? legend : marks.filter((m) => !m.hideLegend).length >= 2;
   const Chart = kind === "composed" || marks.some((m) => m.type && m.type !== marks[0].type)
     ? ComposedChart
     : (kind === "area" || marks.every((m) => m.type === "area") ? AreaChart : LineChart);
@@ -53,7 +53,10 @@ export default function TrendChart({
           fillOpacity={m.fillOpacity != null ? m.fillOpacity : 0.25}
           strokeWidth={m.strokeWidth || 2}
           strokeDasharray={m.dashed ? "5 4" : undefined}
+          stackId={m.stackId}
+          legendType={m.hideLegend ? "none" : undefined}
           dot={false}
+          isAnimationActive={false}
         />
       );
     }
@@ -66,7 +69,9 @@ export default function TrendChart({
         stroke={stroke}
         strokeWidth={m.strokeWidth || 2}
         strokeDasharray={m.dashed ? "6 3" : undefined}
+        legendType={m.hideLegend ? "none" : undefined}
         dot={false}
+        isAnimationActive={false}
       />
     );
   });

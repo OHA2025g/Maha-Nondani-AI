@@ -79,23 +79,23 @@ export default function RangeBar({
                 <span
                   className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-2.5 w-2.5 rounded-full border-2 border-[var(--surface)]"
                   style={{ left: `${pct(lo)}%`, background: "var(--viz-cat-3)" }}
-                  title={`Low ${lo}`}
+                  title={`P50 ${lo}`}
                 />
                 <span
                   className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-2.5 w-2.5 rounded-full border-2 border-[var(--surface)]"
                   style={{ left: `${pct(hi)}%`, background: "var(--viz-cat-2)" }}
-                  title={`High ${hi}`}
+                  title={`P90 ${hi}`}
                 />
               </div>
             </button>
           );
         })}
-        <div className="flex gap-3 text-[10px] text-[var(--text-3)] mt-1">
+        <div className="flex gap-3 text-[10px] text-[var(--text-3)] mt-1" data-testid={`${testid}-legend`}>
           <span className="flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full" style={{ background: "var(--viz-cat-3)" }} /> Low
+            <span className="h-2 w-2 rounded-full" style={{ background: "var(--viz-cat-3)" }} /> P50
           </span>
           <span className="flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full" style={{ background: "var(--viz-cat-2)" }} /> High
+            <span className="h-2 w-2 rounded-full" style={{ background: "var(--viz-cat-2)" }} /> P90
           </span>
         </div>
       </div>

@@ -156,12 +156,15 @@ def facts_rsk_from_aggregate(values: dict) -> dict:
 
 
 def score_histogram(cases: list) -> list[dict]:
-    """Same 10-point buckets as analytics.risk_overview."""
+    """Same 10-point buckets as analytics.risk_overview. Empty bins omitted."""
     hist = [0] * 10
     for c in cases or []:
         score = c.get("risk_score") or c.get("score") or 0
         hist[min(int(score // 10), 9)] += 1
-    return [{"bucket": f"{i * 10}-{i * 10 + 10}", "count": hist[i], "attribution": "descriptive"} for i in range(10)]
+    return [
+        {"bucket": f"{i * 10}-{i * 10 + 10}", "count": hist[i], "attribution": "descriptive"}
+        for i in range(10) if hist[i] > 0
+    ]
 
 
 def reason_pareto(cases: list) -> list[dict]:
@@ -474,6 +477,7 @@ def reason_heatmap(districts: list, cases: list) -> list[dict]:
         for reason in reasons:
             rows.append({
                 "district": name,
+                "riskReason": reason,
                 "article": reason,
                 "value": len([c for c in scoped if (c.get("primary_reason") or "Unspecified") == reason]),
                 "attribution": "descriptive",
@@ -488,12 +492,14 @@ def network_heatmap(districts: list, nets: list) -> list[dict]:
         scoped = [n for n in (nets or []) if n.get("district") == name]
         rows.append({
             "district": name,
+            "severity": "All",
             "article": "Networks",
             "value": len(scoped),
             "attribution": "descriptive",
         })
         rows.append({
             "district": name,
+            "severity": "High",
             "article": "Critical/High",
             "value": len([n for n in scoped if n.get("severity") in ("Critical", "High")]),
             "attribution": "descriptive",

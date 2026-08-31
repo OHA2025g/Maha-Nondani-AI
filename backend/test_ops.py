@@ -3,11 +3,14 @@ from metric_registry import get_governed_metric, known_ids, modules_for
 from ops import (
     RECONCILE_NOTES,
     ageing_from_snap,
+    age_heatmap,
+    case_in_age_bucket,
     facts_ops_from_aggregate,
     mask_case,
     scale_ops_snap,
     simulate_office,
     sro_overlay,
+    wait_histogram,
 )
 from semantic.drill import drill_for
 from semantic.filters import filters_for
@@ -120,3 +123,22 @@ def test_reconcile_notes_document_office_vs_certify():
     assert "CAP-02" in blob
     assert "PEN-01" in blob
     assert "simulation" in blob.lower() or "office_simulate" in blob
+
+
+def test_wait_histogram_omits_empty_buckets():
+    rows = wait_histogram([{"wait_p50": 10}, {"wait_p50": 12}])
+    assert rows
+    assert all(r["count"] > 0 for r in rows)
+    assert "90+" not in {r["bucket"] for r in rows}
+
+
+def test_age_heatmap_columns_are_age_bucket():
+    rows = age_heatmap([{"name": "Pune", "pendency": 100}], {"PEN-02": 45, "PEN-03": 18})
+    assert {r["ageBucket"] for r in rows} <= {"0–7", "8–30", "31–90"}
+    assert all("ageBucket" in r for r in rows)
+
+
+def test_case_in_age_bucket_aligns_31_plus():
+    assert case_in_age_bucket({"age_days": 40}, "31–90")
+    assert case_in_age_bucket({"age_bucket": "31+"}, "31–90")
+    assert not case_in_age_bucket({"age_days": 3}, "8–30")

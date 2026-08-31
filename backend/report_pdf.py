@@ -113,7 +113,13 @@ def build_pdf_bytes(lines: list[str], *, title: str = "Metric pack") -> bytes:
     return bytes(out)
 
 
-def build_pdf(identity: list[tuple[str, str]], rows: list[list], columns: list[str]) -> bytes:
+def build_pdf(
+    identity: list[tuple[str, str]],
+    rows: list[list],
+    columns: list[str],
+    *,
+    chart_sections: list[dict] | None = None,
+) -> bytes:
     lines = ["MAHA-NONDANI AI - Governed export (decision-support only)"]
     lines.append("PDF binary from report service. Not a PAdES-signed instrument.")
     for key, value in identity:
@@ -122,6 +128,16 @@ def build_pdf(identity: list[tuple[str, str]], rows: list[list], columns: list[s
     lines.append(" | ".join(columns))
     for row in rows:
         lines.append(" | ".join("" if c is None else str(c) for c in row))
+    for section in chart_sections or []:
+        title = section.get("title") or "Chart"
+        cols = section.get("columns") or []
+        sec_rows = section.get("rows") or []
+        lines.append("")
+        lines.append(f"Chart table mode — {title} (serialized table, not a screenshot)")
+        if cols:
+            lines.append(" | ".join(cols))
+        for row in sec_rows:
+            lines.append(" | ".join("" if c is None else str(c) for c in row))
     title = next((v for k, v in identity if k == "Metric"), "Metric pack")
     raw = build_pdf_bytes(lines, title=str(title))
     signed, ok = sign_pdf_bytes(raw)

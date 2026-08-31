@@ -13,6 +13,7 @@ from exports import exports_router
 from notifications import notifications_router
 from ingest import ingest_router
 from seed import seed_all, ensure_metric_indexes, ensure_network_transactions
+from cj_journey_mart import ensure_cj_journey_mart
 from platform_ext import platform_router
 from wave_ext import wave_router
 from admin_platform import admin_router
@@ -23,6 +24,7 @@ from certify import certify_router
 from phase_b import phase_b_router
 from mis import mis_router
 from metric_intel import metric_intel_router
+from cj_metric_intel import cj_router
 
 app = FastAPI(title="MAHA-NONDANI AI")
 
@@ -64,6 +66,7 @@ app.include_router(certify_router)
 app.include_router(phase_b_router)
 app.include_router(mis_router)
 app.include_router(metric_intel_router)
+app.include_router(cj_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -108,6 +111,7 @@ logger = logging.getLogger("maha-nondani")
 async def startup():
     await seed_users()
     await seed_all()
+    await ensure_cj_journey_mart()
     await ensure_case_indexes()
     await ensure_metric_indexes()
     await ensure_network_transactions()

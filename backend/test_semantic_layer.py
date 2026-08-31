@@ -15,7 +15,7 @@ from semantic.contracts import (
     MetricSummaryResponse,
 )
 from semantic.dimensions import DIMENSIONS
-from semantic.drill import drill_for
+from semantic.drill import breakdown_dimension, drill_for
 from semantic.filters import filters_for
 from semantic.format_engine import format_en_in, format_value, token_for
 from semantic.relations import EDGES, REL_TYPES, related_ids
@@ -53,8 +53,10 @@ def test_every_metric_references_valid_dimensions():
 def test_rev06_and_rsk01_filter_packs():
     rev = filters_for("REV-06")
     assert rev["supported"] == [
-        "fy", "month", "division", "district", "sro", "article", "landType", "channel",
+        "fy", "month", "division", "district", "sro", "article", "landType", "channel", "urbanRural",
     ]
+    cit = filters_for("CIT-03")
+    assert "channel" in cit["supported"] and "urbanRural" in cit["supported"]
     rsk = filters_for("RSK-01")
     for dim in ("fy", "division", "district", "sro", "riskBand", "riskReason", "article", "propertyType"):
         assert dim in rsk["supported"], dim
@@ -159,6 +161,36 @@ def test_related_graph_uses_catalog_ids():
     assert "REV-05" in rec["related_metrics"]
 
 
+def test_p7_family_related_chains():
+    assert "REV-09" in related_ids("REV-08")
+    assert "REV-08" in related_ids("REV-10")
+    assert "REV-09" in related_ids("REV-10")
+    assert "CIT-03" in related_ids("REG-08") or "CIT-05" in related_ids("REG-08")
+    assert "SRV-10" in related_ids("REG-08")
+    assert "CAP-02" in related_ids("SRV-04")
+    assert "SRV-04" in related_ids("CAP-02")
+    assert "PEN-07" in related_ids("PEN-01")
+    assert "PEN-08" in related_ids("PEN-01")
+    assert "SRV-07" in related_ids("CIT-05")
+    assert "PAY-02" in related_ids("PAY-01")
+    assert "PAY-01" in related_ids("PAY-02")
+    sys_vis = [v["visual_type"] for v in get_governed_metric("SYS-01")["visuals"]]
+    assert "node_link" in sys_vis
+    assert "choropleth" not in sys_vis
+    pen = get_governed_metric("PEN-07")
+    assert "PEN-01" in pen["related_metrics"] or "PEN-08" in pen["related_metrics"]
+
+
+def test_refund_funnel_stage_names():
+    from ops import REFUND_STAGES, refund_stage_funnel
+    rows = refund_stage_funnel([
+        {"stage": "Intake"}, {"stage": "Scrutiny"}, {"stage": "Intake"},
+    ])
+    assert [r["stage"] for r in rows] == list(REFUND_STAGES)
+    assert rows[0]["count"] == 2
+    assert rows[0]["source_field"] == "refund_cases.stage"
+
+
 def test_data_contracts_serialize():
     MetricSummaryResponse.model_validate({
         "metric": {"id": "REV-06", "unit": "₹ Cr"},
@@ -202,6 +234,29 @@ def test_formats_resolve():
     assert format_value(None, "₹ Cr") == "—"
     rec = get_governed_metric("REV-06")
     assert rec["format_token"] == "inr_crore"
+
+
+def test_peak_and_sys_drill_grain():
+    peak = drill_for("PEAK-01")
+    assert peak[-1] == "month"
+    assert "week" not in peak
+    assert "week" not in DIMENSIONS
+    sys = drill_for("SYS-01")
+    assert sys == ["state", "system"]
+    pay = drill_for("PAY-01")
+    assert pay[-1] == "defaceStatus"
+    asr = drill_for("ZONE-02")
+    assert asr[-1] in ("comparable", "zone", "property", "micro_market")
+    assert "week" not in asr
+
+
+def test_breakdown_dimension_follows_drill_path():
+    assert breakdown_dimension("REV-06", "state") == "division"
+    assert breakdown_dimension("REV-06", "sro") == "article"
+    assert breakdown_dimension("RSK-04", "sro") == "riskBand"
+    assert breakdown_dimension("PEN-01", "sro") == "ageBucket"
+    assert breakdown_dimension("NW-01", "state") == "district"
+    assert breakdown_dimension("RSK-04", "sro", {"riskBand": "High"}) == "case"
 
 
 def test_status_engine_thresholds():

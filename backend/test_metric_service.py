@@ -11,7 +11,7 @@ import pytest
 from metric_errors import InvalidFilter, UnauthorizedMetric, UnauthorizedScope, UnknownMetric
 from metric_query import enforce_scope, parse_metric_query
 from metric_registry import is_known
-from metric_service import MetricService, page_rows
+from metric_service import MetricService, page_rows, page_exceptions, first_breach_offset, is_breach_row
 from semantic.status_engine import ON_TRACK, WATCH
 
 
@@ -55,6 +55,7 @@ def test_valid_filters():
     q = parse_metric_query("REV-06", {"fy": "2025-26", "district": "Pune", "article": "Sale Deed", "channel": "Online"})
     assert q.fy == "2025-26"
     assert q.district == "Pune"
+    assert q.geo_level == "district"
     q2 = parse_metric_query("RSK-01", {"fy": "2025-26", "riskBand": "High", "dimension": "district"})
     assert q2.dimension == "district"
     q3 = parse_metric_query("REV-06", {"period": "2025-26", "from": "2025-04-01", "to": "2025-06-30"})
@@ -134,12 +135,21 @@ def test_summary_series_breakdown_compare_geo():
 
     art = svc.build_breakdown(rec, level="sro", key="Haveli-1", dimension="article", districts=DISTRICTS, sros=[], district="Pune")
     assert art["dimension"] == "article"
-    assert art["next_level"] == "transaction"
+    assert art["next_level"] == "article"
     assert art["rows"]
+    art_tx = svc.build_breakdown(
+        rec, level="sro", key="Haveli-1", dimension="article",
+        districts=DISTRICTS, sros=[], district="Pune", article="Sale",
+    )
+    assert art_tx["next_level"] == "transaction"
 
     geo = svc.build_geo(rec, DISTRICTS)
     assert len(geo["points"]) == 3
     assert geo["points"][0]["name"]
+    assert geo["unit"] == rec.get("unit")
+    assert geo["scale"] in ("achievement", "risk", "magnitude")
+    rsk_geo = svc.build_geo(svc.definition("RSK-01"), DISTRICTS)
+    assert rsk_geo["scale"] == "risk"
 
     cmp_ = svc.build_compare(rec, 220.0, snap, "2025-26", "2024-25")
     assert cmp_["delta"] == 20.0
@@ -176,9 +186,48 @@ def test_exceptions_evidence_lineage_shapes():
     assert isinstance(related, list)
 
 
+def test_phase1_collision_and_grain_notes():
+    svc = MetricService()
+    pay = svc.definition("PAY-01")
+    assert pay.get("unit") == "count"
+    assert pay.get("collision")
+    assert pay["collision"].get("status")
+    assert any("count" in n.lower() for n in pay.get("grain_notes") or [])
+    sys = svc.definition("SYS-01")
+    assert any("statewide" in n.lower() for n in sys.get("grain_notes") or [])
+    rsk = svc.definition("RSK-04")
+    assert any("Dual-read" in n for n in rsk.get("grain_notes") or [])
+    peak = svc.definition("PEAK-01")
+    assert any("Week" in n for n in peak.get("grain_notes") or [])
+    zone = svc.definition("ZONE-02")
+    assert any("ASR grain" in n for n in zone.get("grain_notes") or [])
+    hold = svc.definition("PEER-03")
+    assert hold.get("overlay_hold") is True
+
+
 def test_page_rows_offset_limit():
     page, total = page_rows(list(range(40)), 25, 25)
     assert total == 40
     assert page == list(range(25, 40))
     empty, n = page_rows([], 0, 25)
     assert n == 0 and empty == []
+
+
+def test_first_breach_offset_and_page_exceptions():
+    rows = [
+        {"id": "a", "severity": "Medium", "status": "Open"},
+        {"id": "b", "severity": "Low", "status": "Open"},
+        {"id": "c", "severity": "High", "status": "Breached", "remaining_sla": -1},
+        {"id": "d", "score": 90},
+    ]
+    assert is_breach_row(rows[2])
+    assert first_breach_offset(rows, 2) == 2
+    sliced, total, breach = page_exceptions(rows, 0, 2)
+    assert total == 4 and len(sliced) == 2 and breach == 2
+
+
+def test_sparkline_module_for_spark_families():
+    svc = MetricService(database=None)
+    for mid in ("REV-06", "REG-01", "RSK-03", "PEN-01", "CIT-01", "SRV-03", "CAP-02", "NW-01"):
+        mods = svc.definition(mid).get("page_modules") or []
+        assert "sparkline" in mods, mid

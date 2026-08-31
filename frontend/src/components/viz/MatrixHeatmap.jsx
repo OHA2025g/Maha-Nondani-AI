@@ -8,6 +8,7 @@ import { asRows } from "./utils";
  * Matrix heatmap — sequential magnitude ramp.
  * rows / cells: [{ row, col, value, ... }]
  * Folds column series beyond maxCategories into "Other".
+ * Missing cells stay blank (no padded zeros). Show-more expands past maxRows.
  */
 export default function MatrixHeatmap({
   rows,
@@ -30,9 +31,10 @@ export default function MatrixHeatmap({
   ...frameProps
 }) {
   const [tip, setTip] = useState(null);
+  const [expanded, setExpanded] = useState(false);
   const source = asRows(rows ?? cells);
 
-  const { gridRows, cols, lookup, min, max, flat } = useMemo(() => {
+  const { gridRows, cols, lookup, min, max, flat, totalRows } = useMemo(() => {
     let list = source;
     const rSet = rowOrder || [...new Set(list.map((c) => c[rowKey]).filter((v) => v != null && v !== ""))];
     let cSet = colOrder || [...new Set(list.map((c) => c[colKey]).filter((v) => v != null && v !== ""))];
@@ -58,7 +60,7 @@ export default function MatrixHeatmap({
       list = folded;
     }
 
-    const rowsLimited = rSet.slice(0, maxRows);
+    const rowsLimited = expanded ? rSet : rSet.slice(0, maxRows);
     const map = {};
     let lo = Infinity;
     let hi = -Infinity;
@@ -66,7 +68,8 @@ export default function MatrixHeatmap({
     list.forEach((c) => {
       const k = `${c[rowKey]}|${c[colKey]}`;
       map[k] = c;
-      const v = Number(c[valueKey]) || 0;
+      const v = Number(c[valueKey]);
+      if (!Number.isFinite(v)) return;
       if (v < lo) lo = v;
       if (v > hi) hi = v;
       flatRows.push({
@@ -80,8 +83,16 @@ export default function MatrixHeatmap({
       lo = 0;
       hi = 1;
     }
-    return { gridRows: rowsLimited, cols: cSet, lookup: map, min: lo, max: hi, flat: flatRows };
-  }, [source, rowKey, colKey, valueKey, rowOrder, colOrder, maxRows, maxCategories]);
+    return {
+      gridRows: rowsLimited,
+      cols: cSet,
+      lookup: map,
+      min: lo,
+      max: hi,
+      flat: flatRows,
+      totalRows: rSet.length,
+    };
+  }, [source, rowKey, colKey, valueKey, rowOrder, colOrder, maxRows, maxCategories, expanded]);
 
   const legendSteps = CHART.seq;
   const tableSpec = table || {
@@ -93,6 +104,7 @@ export default function MatrixHeatmap({
     rows: flat,
     rowKey: "id",
   };
+  const canExpand = totalRows > maxRows;
 
   return (
     <ChartFrame
@@ -122,25 +134,33 @@ export default function MatrixHeatmap({
                   <td className="p-1 whitespace-nowrap text-[var(--text-2)]">{r}</td>
                   {cols.map((c) => {
                     const cell = lookup[`${r}|${c}`];
-                    const v = Number(cell?.[valueKey]) || 0;
-                    const bg = seqColor(v, min, max);
+                    if (!cell) {
+                      return (
+                        <td key={c} className="p-0.5">
+                          <span className="block min-w-[2.5rem] px-1 py-1.5 text-center text-[var(--text-3)]" aria-hidden="true">·</span>
+                        </td>
+                      );
+                    }
+                    const v = Number(cell[valueKey]);
+                    const num = Number.isFinite(v) ? v : 0;
+                    const bg = seqColor(num, min, max);
                     const mid = (min + max) / 2;
-                    const lightText = v >= mid;
+                    const lightText = num >= mid;
                     return (
                       <td key={c} className="p-0.5">
                         <button
                           type="button"
                           className="w-full min-w-[2.5rem] rounded px-1 py-1.5 text-center font-mono text-[11px]"
                           style={{ background: bg, color: lightText ? "#fff" : "var(--text)" }}
-                          title={`${r} · ${c}: ${v}`}
-                          aria-label={`${r} ${c} ${v}`}
-                          onMouseEnter={(e) => setTip({ r, c, v, x: e.clientX, y: e.clientY })}
+                          title={`${r} · ${c}: ${num}`}
+                          aria-label={`${r} ${c} ${num}`}
+                          onMouseEnter={(e) => setTip({ r, c, v: num, x: e.clientX, y: e.clientY })}
                           onMouseLeave={() => setTip(null)}
-                          onFocus={() => setTip({ r, c, v })}
+                          onFocus={() => setTip({ r, c, v: num })}
                           onBlur={() => setTip(null)}
-                          onClick={() => onSelect && onSelect(cell || { [rowKey]: r, [colKey]: c, [valueKey]: v, district: r, article: c, stage: r, issue: c })}
+                          onClick={() => onSelect && onSelect(cell || { [rowKey]: r, [colKey]: c, [valueKey]: num, district: r, article: c, stage: r, issue: c })}
                         >
-                          {v}
+                          {num}
                         </button>
                       </td>
                     );
@@ -150,6 +170,19 @@ export default function MatrixHeatmap({
             </tbody>
           </table>
         </div>
+
+        {canExpand ? (
+          <div className="mt-2">
+            <button
+              type="button"
+              className="btn-ghost text-xs px-3 py-1.5"
+              data-testid={`${testid}-show-more`}
+              onClick={() => setExpanded((v) => !v)}
+            >
+              {expanded ? "Show fewer rows" : `Show more (${totalRows - maxRows} more)`}
+            </button>
+          </div>
+        ) : null}
 
         <div className="flex items-center gap-2 mt-3 flex-wrap" data-testid={`${testid}-legend`} aria-label="Sequential scale legend">
           <span className="text-[10px] text-[var(--text-3)]">{min}</span>

@@ -53,10 +53,21 @@ def table_rows(districts: list, metric_id: str, resolver) -> list[list]:
 def identity_pairs(rec: dict, query, generated: str | None = None) -> list[tuple[str, str]]:
     level, key = query.geo_tuple()
     ts = generated or datetime.now(timezone.utc).isoformat()
-    filters = (
-        f"division={query.division or ''}; district={query.district or ''}; "
-        f"sro={query.sro or ''}; article={query.article or ''}; compare_to={query.compare_to or ''}"
-    )
+    extras = getattr(query, "extras", None) or {}
+    urban = getattr(query, "urban_rural", None) or extras.get("urbanRural") or ""
+    bits = [
+        f"division={query.division or ''}",
+        f"district={query.district or ''}",
+        f"sro={query.sro or ''}",
+        f"article={query.article or ''}",
+        f"urbanRural={urban}",
+        f"compare_to={query.compare_to or ''}",
+    ]
+    for extra_key in ("ageBucket", "riskBand", "channel", "defaceStatus", "zone", "journeyStage"):
+        val = extras.get(extra_key)
+        if val:
+            bits.append(f"{extra_key}={val}")
+    filters = "; ".join(bits)
     return [
         ("Title", "MAHA-NONDANI AI — Metric Intelligence Export"),
         ("Metric", rec["id"]),
@@ -189,12 +200,20 @@ def build_html(identity: list[tuple[str, str]], rows: list[list], officer: str, 
     return _letterhead_html(f"Metric pack — {metric_id} {title}", body, officer, scope)
 
 
-def render_pack(fmt: str, identity: list[tuple[str, str]], rows: list[list], *, officer: str = "", scope: dict | None = None) -> tuple[bytes, str, str]:
+def render_pack(
+    fmt: str,
+    identity: list[tuple[str, str]],
+    rows: list[list],
+    *,
+    officer: str = "",
+    scope: dict | None = None,
+    chart_sections: list[dict] | None = None,
+) -> tuple[bytes, str, str]:
     """Return (payload, media_type, filename_suffix)."""
     if fmt == "xlsx":
         return build_xlsx(identity, rows), CT_XLSX, "xlsx"
     if fmt == "pdf":
-        return build_pdf(identity, rows, COLUMNS), CT_PDF, "pdf"
+        return build_pdf(identity, rows, COLUMNS, chart_sections=chart_sections), CT_PDF, "pdf"
     if fmt == "html":
         html = build_html(identity, rows, officer, scope or {})
         return html.encode("utf-8"), CT_HTML, "html"

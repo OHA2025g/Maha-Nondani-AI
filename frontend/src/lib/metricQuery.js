@@ -6,7 +6,7 @@ export const PROTOCOL_KEYS = [
   "fy", "period", "from", "to", "geoLevel", "geoKey",
   "division", "district", "sro", "dimension", "group_by",
   "compare_to", "compareFy", "article", "urbanRural",
-  "limit", "offset",
+  "limit", "offset", "returnTo",
 ];
 
 export const EXCEPTIONS_PAGE_SIZE = 25;
@@ -128,7 +128,7 @@ export const PILOT_METRICS = {
   "REV-06": {
     family: "REV",
     kind: "financial",
-    mustFilters: ["fy", "month", "division", "district", "sro", "article", "landType", "channel"],
+    mustFilters: ["fy", "month", "division", "district", "sro", "article", "landType", "channel", "urbanRural"],
   },
   "PEN-01": {
     family: "PEN",
@@ -217,13 +217,54 @@ export function filterOptions(key, dimensions) {
   return STATIC_OPTIONS[key] || [];
 }
 
+export function normalizeFilterPack(supportedOrPack) {
+  if (!supportedOrPack) return { supported: [], hidden: ["geoLevel", "geoKey"] };
+  if (Array.isArray(supportedOrPack)) {
+    return { supported: supportedOrPack, hidden: ["geoLevel", "geoKey"] };
+  }
+  return {
+    supported: supportedOrPack.supported || [],
+    hidden: supportedOrPack.hidden || ["geoLevel", "geoKey"],
+  };
+}
+
+export function stripHiddenFilterKeys(params, pack) {
+  const next = new URLSearchParams(params instanceof URLSearchParams ? params : String(params || ""));
+  const { supported, hidden } = normalizeFilterPack(pack);
+  const hide = new Set(hidden);
+  const allow = new Set(supported);
+  const keepProtocol = new Set(["fy", "offset", "compare_to", "from", "to", "period", "dimension", "group_by", "q", "lang", "returnTo"]);
+  [...next.keys()].forEach((k) => {
+    if (keepProtocol.has(k)) return;
+    if (hide.has(k)) next.delete(k);
+    else if (allow.size && !allow.has(k) && !PROTOCOL_KEYS.includes(k)) next.delete(k);
+  });
+  hide.forEach((k) => next.delete(k));
+  return next;
+}
+
+export function clearMetricFilters(params) {
+  const src = params instanceof URLSearchParams ? params : new URLSearchParams(String(params || ""));
+  const next = new URLSearchParams();
+  next.set("fy", src.get("fy") || DEFAULT_FY);
+  const ret = src.get("returnTo");
+  if (ret) next.set("returnTo", ret);
+  return next;
+}
+
 export function readMetricSearch(searchParams) {
   const get = (k) => (searchParams?.get ? searchParams.get(k) : searchParams?.[k]) || "";
   const fy = get("fy") || DEFAULT_FY;
-  const geoLevel = get("geoLevel") || "state";
   const district = get("district");
   const division = get("division");
   const sro = get("sro");
+  let geoLevel = get("geoLevel") || "";
+  if (!geoLevel) {
+    if (sro) geoLevel = "sro";
+    else if (district) geoLevel = "district";
+    else if (division) geoLevel = "division";
+    else geoLevel = "state";
+  }
   let geoKey = get("geoKey");
   if (!geoKey) {
     if (geoLevel === "district") geoKey = district || "Maharashtra";
@@ -241,6 +282,7 @@ export function readMetricSearch(searchParams) {
     article: get("article"),
     urbanRural: get("urbanRural"),
     compare_to: get("compare_to") || get("compareFy"),
+    returnTo: get("returnTo"),
   };
   const extras = {};
   Object.keys(FILTER_LABELS).forEach((k) => {
@@ -251,55 +293,153 @@ export function readMetricSearch(searchParams) {
   return { ...scope, extras };
 }
 
-export function applyFilterPatch(params, key, value, supported) {
+export function applyFilterPatch(params, key, value, supportedOrPack) {
+  const pack = normalizeFilterPack(supportedOrPack);
   const next = new URLSearchParams(params instanceof URLSearchParams ? params : String(params || ""));
-  const allow = new Set(supported || []);
   if (value) next.set(key, value);
   else next.delete(key);
 
   if (key === "geoLevel" && (!value || value === "state")) {
-    next.delete("geoKey");
     next.delete("division");
     next.delete("district");
     next.delete("sro");
   }
-  if (key === "district") {
-    if (value) {
-      next.set("geoLevel", "district");
-      next.set("geoKey", value);
-    } else if (next.get("geoLevel") === "district") {
-      next.delete("geoLevel");
-      next.delete("geoKey");
-    }
+  if (key === "district" && !value) {
+    next.delete("sro");
   }
-  if (key === "division") {
-    if (value && !next.get("district")) {
-      next.set("geoLevel", "division");
-      next.set("geoKey", value);
-    }
-    if (!value && next.get("geoLevel") === "division") {
-      next.delete("geoLevel");
-      next.delete("geoKey");
-    }
-  }
-  if (key === "sro") {
-    if (value) {
-      next.set("geoLevel", "sro");
-      next.set("geoKey", value);
-    } else if (next.get("geoLevel") === "sro") {
-      next.delete("geoLevel");
-      next.delete("geoKey");
-    }
-  }
-  if (allow.size) {
-    [...next.keys()].forEach((k) => {
-      if (k === "geoLevel" || k === "geoKey" || k === "fy") return;
-      if (!allow.has(k) && !PROTOCOL_KEYS.includes(k)) next.delete(k);
-    });
+  if (key === "division" && !value) {
+    next.delete("district");
+    next.delete("sro");
   }
   if (key !== "offset") next.delete("offset");
   if (!next.get("fy")) next.set("fy", DEFAULT_FY);
+  return stripHiddenFilterKeys(next, pack);
+}
+
+export function applyFilterPatches(params, patches, supportedOrPack) {
+  let next = params;
+  (patches || []).forEach((p) => {
+    if (!p || !p.key || p.value == null || p.value === "") return;
+    next = applyFilterPatch(next, p.key, p.value, supportedOrPack);
+  });
   return next;
+}
+
+export function safeReturnTo(value) {
+  const s = String(value || "");
+  if (!s.startsWith("/") || s.startsWith("//") || s.includes("://")) return "";
+  return s;
+}
+
+export function normalizeAgeBucket(label) {
+  const raw = String(label || "");
+  if (raw === "31+" || raw === "31–90") return "31–90";
+  return raw;
+}
+
+export function heatmapColKey(family, kind) {
+  if (kind === "age" || family === "PEN") return "ageBucket";
+  if (kind === "counter") return "code";
+  if (kind === "slot") return "slot";
+  if (family === "RSK") return "riskReason";
+  if (family === "NW") return "severity";
+  return "article";
+}
+
+export function breakdownClickPatch({ dimension, nextLevel, row } = {}) {
+  const r = row || {};
+  const dim = dimension || nextLevel;
+  if (dim === "division") return { key: "division", value: r.division || r.name };
+  if (dim === "district") return { key: "district", value: r.name };
+  if (dim === "sro") return { key: "sro", value: r.code || r.sro };
+  if (dim === "article") return { key: "article", value: r.article || r.name };
+  if (dim === "slot") return { key: "slot", value: r.slot || r.name };
+  if (dim === "ageBucket") return { key: "ageBucket", value: normalizeAgeBucket(r.ageBucket || r.bucket || r.name) };
+  if (dim === "serviceType") return { key: "serviceType", value: r.serviceType || r.name };
+  if (dim === "riskBand") return { key: "riskBand", value: r.name };
+  if (dim === "riskReason") return { key: "riskReason", value: r.riskReason || r.reason || r.name };
+  if (dim === "network") return { key: "network", value: r.name || r.id };
+  if (dim === "entity") return { key: "entity", value: r.id || r.code || r.name };
+  if (dim === "zone") return { key: "zone", value: r.name || r.id };
+  if (dim === "journeyStage") return { key: "journeyStage", value: r.name };
+  if (dim === "channel") return { key: "channel", value: r.name || r.channel };
+  if (dim === "defaceStatus") return { key: "defaceStatus", value: r.name };
+  if (dim === "system") return { key: "system", value: r.name || r.id };
+  if (dim === "qualityDimension") return { key: "qualityDimension", value: r.name || r.driver || r.field };
+  if (dim === "officer") return { key: "officer", value: r.officer || r.name || r.driver };
+  if (dim === "comparable") return null;
+  if (dim === "transaction") {
+    return r.article || r.name ? { key: "article", value: r.article || r.name } : { key: "dimension", value: "transaction" };
+  }
+  if ((nextLevel === "case" || dim === "case") && (r.reason || r.riskReason)) {
+    return { key: "riskReason", value: r.reason || r.riskReason };
+  }
+  return null;
+}
+
+const AGE_BUCKET_SET = new Set(["0–7", "8–30", "31–90", "90+", "31+"]);
+
+export function heatmapCellPatches(family, cell = {}, heatmapCol = "article") {
+  const district = cell.district || cell.row;
+  const patches = [];
+  if (family === "CIT") {
+    if (district) patches.push({ key: "journeyStage", value: district });
+    return patches;
+  }
+  if (family === "DQA") {
+    if (district) patches.push({ key: "district", value: district });
+    const field = cell.qualityDimension || cell.article || cell.col;
+    if (field && field !== "Missing fields") patches.push({ key: "qualityDimension", value: field });
+    return patches;
+  }
+  if (district) patches.push({ key: "district", value: district });
+  if (family === "RSK") {
+    const col = cell.riskReason || cell.col || cell.article;
+    if (col) patches.push({ key: "riskReason", value: col });
+    return patches;
+  }
+  if (family === "PEN") {
+    const col = cell.ageBucket || cell.col || cell.article;
+    if (col) patches.push({ key: "ageBucket", value: normalizeAgeBucket(col) });
+    return patches;
+  }
+  if (family === "NW") return patches;
+  const article = cell.article || (heatmapCol === "article" ? cell.col : null);
+  if (article) patches.push({ key: "article", value: article });
+  return patches;
+}
+
+export function histogramBucketPatch(kind, bucket, family) {
+  const b = String(bucket || "");
+  if (!b || b === "Other") return null;
+  if (kind === "age_buckets" || (family === "PEN" && AGE_BUCKET_SET.has(normalizeAgeBucket(b)))) {
+    return { key: "ageBucket", value: normalizeAgeBucket(b) };
+  }
+  if ((kind === "histogram" || kind === "score") && (family === "RSK" || family === "NW")) {
+    const lo = parseInt(b.split("-")[0], 10);
+    if (!Number.isFinite(lo)) return null;
+    return { key: "riskBand", value: lo >= 80 ? "High" : lo >= 50 ? "Medium" : "Low" };
+  }
+  return null;
+}
+
+export function mixSlicePatch(kind, row) {
+  const r = row?.payload || row || {};
+  const name = r.article || r.driver || r.name;
+  if (!name || name === "Other") return null;
+  if (kind === "property") return { key: "propertyType", value: name };
+  if (kind === "urbanRural") return { key: "urbanRural", value: name === "Urban" ? "urban" : name === "Rural" ? "rural" : name };
+  return { key: "article", value: name };
+}
+
+export function scatterZoneCode(point) {
+  const p = point?.payload || point || {};
+  return p.zone || p.zone_code || "";
+}
+
+export function journeyStageFromSankey(node) {
+  const n = node?.payload || node || {};
+  return n.stage || n.from || n.name || n.to || "";
 }
 
 export function metricQueryString(scope, extras = {}) {
@@ -365,10 +505,14 @@ export function panelForVisualType(visualType) {
   }
 }
 
+/** Deep-dives only from registered visual_type → panel maps (no invented charts). */
 export function panelEnabled(metric, name) {
   const mods = metric?.page_modules || [];
   if (mods.includes(name)) return true;
-  return (metric?.visuals || []).some((v) => panelForVisualType(v.visual_type) === name);
+  return (metric?.visuals || []).some((v) => {
+    if (!v?.visual_type || panelForVisualType(v.visual_type) == null) return false;
+    return panelForVisualType(v.visual_type) === name;
+  });
 }
 
 export function panelViewState({ loading, error, empty, unauthorized, insufficient } = {}) {

@@ -1,9 +1,9 @@
 import React from "react";
 import ChartFrame from "./ChartFrame";
-import { asRows, defaultTable, foldSeries, rowName, rowValue } from "./utils";
+import { asRows, defaultTable, orderedStages, rowName, rowValue } from "./utils";
 import { seriesColor } from "@/lib/vizColor";
 
-/** Funnel with stage-to-stage conversion % and drop-off. */
+/** Funnel with stage-to-stage conversion % and drop-off from consecutive counts only. */
 export default function Funnel({
   rows,
   stages,
@@ -17,11 +17,13 @@ export default function Funnel({
   testid = "funnel",
   table,
   framed = true,
-  maxCategories = 6,
+  maxCategories = 8,
   ...frameProps
 }) {
-  const source = asRows(rows ?? stages);
-  const list = foldSeries(source, nameKey, valueKey, maxCategories);
+  const source = asRows(rows ?? stages).filter(
+    (r) => !/screened|1[\s,]*250[\s,]*000|1250000/i.test(String(rowName(r, nameKey))),
+  );
+  const list = orderedStages(source, nameKey, valueKey, maxCategories);
   const max = Math.max(1, ...list.map((r) => rowValue(r, valueKey)));
 
   return (

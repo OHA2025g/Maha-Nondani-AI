@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 
 import Sankey from "../Sankey";
 import { funnelToSankey } from "../utils";
-import { emptyRows, manySeries, singleRow } from "../testUtils";
+import { emptyRows, singleRow } from "../testUtils";
 
 describe("Sankey", () => {
   test("empty rows", () => {
@@ -35,11 +35,16 @@ describe("Sankey", () => {
       { stage: "B", count: 50 },
     ]);
     expect(nodes).toHaveLength(2);
-    expect(links).toEqual([{ source: 0, target: 1, value: 50 }]);
+    expect(links).toHaveLength(1);
+    expect(links[0]).toMatchObject({ source: 0, target: 1, value: 50 });
+    expect(links[0].conversion).toBeCloseTo(62.5);
   });
 
-  test("folds more than 6 series to Other", () => {
-    render(<Sankey rows={manySeries(8)} framed={false} testid="sk" />);
-    expect(screen.getByText("Other")).toBeInTheDocument();
+  test("caps consecutive stages without inventing Other", () => {
+    const rows = Array.from({ length: 8 }, (_, i) => ({ stage: `St${i}`, count: 100 - i * 5 }));
+    render(<Sankey rows={rows} framed={false} testid="sk" maxCategories={6} />);
+    expect(screen.queryByText("Other")).not.toBeInTheDocument();
+    expect(screen.getByText("St0")).toBeInTheDocument();
+    expect(screen.getByText("St5")).toBeInTheDocument();
   });
 });

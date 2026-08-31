@@ -54,5 +54,38 @@ def drill_for(metric_id: str) -> list[str]:
     return list(METRIC_DRILL_OVERRIDES.get(metric_id) or FAMILY_DRILL[_family(metric_id)])
 
 
+_GEO = ("state", "division", "district", "sro")
+_DRILL_EXTRAS = frozenset({
+    "article", "ageBucket", "serviceType", "slot", "riskBand",
+    "network", "entity", "refundStage", "defaceStatus",
+    "officer", "qualityDimension", "zone", "investigationStatus",
+})
+
+
+def breakdown_dimension(metric_id: str, geo_level: str | None, extras: dict | None = None) -> str:
+    """Row dimension at the current grain. Follows drill.py; does not invent catalog IDs."""
+    path = drill_for(metric_id)
+    extra = extras or {}
+    pos = 0
+    level = geo_level or "state"
+    if level in path:
+        pos = path.index(level)
+    elif level in _GEO:
+        for i, stop in enumerate(path):
+            if stop in _GEO:
+                pos = i
+                if stop == level:
+                    break
+    for i, stop in enumerate(path):
+        if stop not in _DRILL_EXTRAS:
+            continue
+        if extra.get(stop):
+            pos = max(pos, i)
+    nxt = pos + 1
+    if nxt < len(path):
+        return path[nxt]
+    return path[-1]
+
+
 def drill_level_valid(level: str) -> bool:
     return level in DIMENSIONS or level in ENTITIES or level in {d["query_key"] for d in DIMENSIONS.values()}

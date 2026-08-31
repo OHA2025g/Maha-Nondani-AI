@@ -26,3 +26,14 @@ def test_unsigned_slots_do_not_leak():
     assert pay["status"] == "allocated"
     others = [r for r in rows if r["current_id"] != "PAY-01"]
     assert all(r["activate_in_catalog"] is False for r in others)
+
+
+def test_live_visuals_skip_unallocated_v2_ids():
+    """Item 99 — unallocated proposed IDs must not appear in live registry/visual families."""
+    from config.pdf_dict_v2 import allocated_ids, named_proposed_ids
+    from semantic.visuals import FAMILY_VISUALS
+    pending = named_proposed_ids() - allocated_ids()
+    blob = " ".join(str(FAMILY_VISUALS))
+    for mid in pending:
+        assert mid not in known_ids()
+        assert mid not in blob

@@ -20,11 +20,11 @@ Filled during Phase 10 verification.
 | Exception table windowing | PASS — `DataTable windowed` (`data-table-window`); no `react-window` / `@tanstack/react-virtual` |
 | Overlay hold IDs (CIT-06 / PEER-03 / NW-03/05/06) | PASS — certify freeze retained; CROSSWALK `semantic_gap`; `retain_overlay_hold_ids` |
 | Workspace + MIS tiles | PASS — 114+36 known IDs; href `/metrics/{id}`; 11 CROSSWALK collisions kept; `test_workspace_tiles.py` |
-| pdf-dict-v2 | BLOCKED unsigned — live `pdf-dict-v1`; PAY-06 not in catalog; `test_pdf_dict_v2.py` |
+| pdf-dict-v2 | HOLD unsigned — live `pdf-dict-v1`; PAY-06 allocated in EXTRA_CATALOG (PAY-01 stays count); unallocated v2 IDs stay out of visuals; `test_pdf_dict_v2.py` |
 | Network transactions collection | PASS — projected from transacted edges; no invented amount/beneficiary; edge fallback |
-| Browser path smoke | PASS — `e2e/03-metric-path.spec.js` HQ Command Centre → REV-06 → district → SRO → Back |
+| Browser path smoke | PASS — `e2e/03-metric-path.spec.js` HQ Command Centre → REV-06 → district → SRO → Back; map + heatmap write `district=` / `article=` |
 | Browser case → evidence path | PASS — `e2e/05-metric-case-evidence.spec.js` HQ Risk → RSK-04 → Pune → SRO (case code) → queue row → evidence → Back |
-| Report-service PDF binary | PASS — `export.pdf` starts with `%PDF`; `report_pack.pdf_signed` is false; XLSX remains OOXML |
-| Seed field hold (beneficiary / bank-name / P95 / 5xx) | BLOCKED documented — not invented; `test_seed_field_hold.py`; certify `seed_field_hold` |
+| Report-service PDF binary | PASS — `export.pdf` starts with `%PDF`; chart table mode (geography); `report_pack.pdf_signed` is false unless cert env; XLSX remains OOXML |
+| Seed field hold (beneficiary / bank-name / P95 / 5xx) | PASS derived — not invented; `test_seed_field_hold.py`; certify `seed_field_hold.derived` |
 
-Limitations: PDF pack is a native unsigned binary (not PAdES). Office scorecard remains letterhead HTML.
+Limitations: PDF pack is a native binary; PAdES only when production cert is provisioned. Office scorecard remains letterhead HTML. Signed full `pdf-dict-v2` rename packet remains unsigned (product hold).

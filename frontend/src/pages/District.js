@@ -4,10 +4,11 @@ import useFetch from "../lib/useFetch";
 import api, { fmtCr, fmtNum, fmtPct, downloadExport } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useDrill } from "../lib/drillContext";
-import { OVERVIEW_KPI_METRICS, ACTION_METRIC } from "../lib/drillLinks";
-import { metricHref } from "../lib/metricLinks";
+import { OVERVIEW_KPI_METRICS, resolveActionMetric } from "../lib/drillLinks";
+import { useMetricHref } from "../lib/metricLinks";
 import { IGR_DISTRICTS, IGR_DISTRICT_DIVISION, IGR_DIVISION_DISTRICTS, sroCommandPath } from "../lib/modules";
 import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, DataTable, CHART } from "../components/kit";
+import InsightPack from "../components/InsightPack";
 import MaharashtraMap from "../components/MaharashtraMap";
 import { AlertTriangle, Download } from "lucide-react";
 import RankedBar from "@/components/viz/RankedBar";
@@ -23,6 +24,7 @@ export default function District() {
   const { user, previewDistrict, setPreviewDistrict } = useAuth();
   const nav = useNavigate();
   const drill = useDrill();
+  const toMetric = useMetricHref();
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState("overview");
   const [assigning, setAssigning] = useState(null);
@@ -100,13 +102,7 @@ export default function District() {
   const actions = (data.priority_actions || []).filter((a) => a.district === district);
   const sros = (Array.isArray(sroRows) ? sroRows : []).filter((s) => s.district === district);
 
-  const hrefFor = (id) => metricHref(id, {
-    fy,
-    geoLevel: "district",
-    geoKey: district,
-    division,
-    district,
-  });
+  const hrefFor = (id, extra = {}) => toMetric(id, { fy, division, district, ...extra });
 
   const selectSro = (row) => {
     const code = row?.code || row;
@@ -124,7 +120,7 @@ export default function District() {
         severity: a.severity,
         division: a.division || division,
         district: a.district || district,
-        metric: a.metric,
+        metric: resolveActionMetric(a.metric),
         owner: a.owner,
       });
       if (created?.id && user?.email) {
@@ -213,6 +209,8 @@ export default function District() {
         ))}
       </div>
 
+      <InsightPack module="executive" data={data} grain={district} />
+
       {runRate && (
         <div className="panel p-4 mb-4 text-sm text-[var(--text-2)] flex flex-wrap gap-4" data-testid="run-rate">
           <span>Run-rate pace: <strong className="text-[var(--text)]">{fmtCr(runRate.monthly_pace_cr)}/mo</strong></span>
@@ -276,6 +274,20 @@ export default function District() {
               { key: "utilisation", label: "Util %", render: (r) => `${r.utilisation ?? "—"}` },
               { key: "wait_p50", label: "Wait P50", render: (r) => r.wait_p50 != null ? `${r.wait_p50}m` : "—" },
               { key: "backlog", label: "Backlog" },
+              {
+                key: "open_metric",
+                label: "Metric",
+                render: (r) => (
+                  <Link
+                    className="btn-ghost text-[11px] px-2 py-0.5"
+                    to={hrefFor("CAP-02", { sro: r.code })}
+                    data-testid={`jdr-sro-metric-${r.code}`}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    Open CAP-02
+                  </Link>
+                ),
+              },
             ]}
           />
         </Panel>
@@ -291,14 +303,27 @@ export default function District() {
                 <button
                   type="button"
                   className="block text-sm font-medium mt-2 text-left"
-                  onClick={() => drill.setDrill({ metricId: ACTION_METRIC[a.metric] || "REV-08" })}
+                  onClick={() => {
+                    const mid = resolveActionMetric(a.metric);
+                    drill.setDrill({ metricId: mid });
+                    nav(hrefFor(mid, { district: a.district || district }));
+                  }}
                 >
                   {a.title}
                 </button>
-                <button className="btn-ghost px-3 py-1 text-[11px] mt-3" data-testid={`assign-${i}`}
-                  disabled={assigning === i} onClick={() => assignAction(a, i)}>
-                  {assigning === i ? "Assigning…" : "Assign to SRO"}
-                </button>
+                <div className="flex flex-wrap gap-2 mt-3">
+                  <Link
+                    className="btn-ghost px-3 py-1 text-[11px]"
+                    to={hrefFor(resolveActionMetric(a.metric), { district: a.district || district })}
+                    data-testid={`action-open-metric-${i}`}
+                  >
+                    Open metric
+                  </Link>
+                  <button className="btn-ghost px-3 py-1 text-[11px]" data-testid={`assign-${i}`}
+                    disabled={assigning === i} onClick={() => assignAction(a, i)}>
+                    {assigning === i ? "Assigning…" : "Assign to SRO"}
+                  </button>
+                </div>
               </div>
             </div>
           ))}

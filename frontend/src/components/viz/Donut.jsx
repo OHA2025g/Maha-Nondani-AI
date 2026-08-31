@@ -21,6 +21,7 @@ export default function Donut({
   maxCategories = 6,
   innerRadius = 55,
   outerRadius = 100,
+  percentLabels = false,
   ...frameProps
 }) {
   const source = asRows(rows);
@@ -52,7 +53,10 @@ export default function Donut({
             innerRadius={innerRadius}
             outerRadius={outerRadius}
             paddingAngle={2}
-            onClick={(d) => onSelect && onSelect(d)}
+            label={percentLabels ? ({ percent }) => `${Math.round((Number(percent) || 0) * 100)}%` : false}
+            labelLine={Boolean(percentLabels)}
+            isAnimationActive={false}
+            onClick={(d) => onSelect && onSelect(d?.payload || d)}
           >
             {list.map((r) => (
               <Cell key={r.name} fill={seriesColor(r.name)} stroke="var(--surface)" strokeWidth={2} />

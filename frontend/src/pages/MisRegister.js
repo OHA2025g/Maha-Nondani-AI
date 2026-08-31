@@ -6,7 +6,7 @@ import Donut from "@/components/viz/Donut";
 import SparkCell from "@/components/viz/SparkCell";
 import { useDrill } from "../lib/drillContext";
 import { workspacePath } from "../lib/modules";
-import { metricHref } from "../lib/metricLinks";
+import { useMetricHref } from "../lib/metricLinks";
 import MisFilters, { misQueryString } from "../components/MisFilters";
 
 function fmtVal(v, unit) {
@@ -20,6 +20,7 @@ function fmtVal(v, unit) {
 
 export default function MisRegister() {
   const drill = useDrill();
+  const toMetric = useMetricHref();
   const [params] = useSearchParams();
   const [filters, setFilters] = useState({});
   const qs = misQueryString(filters, drill);
@@ -85,7 +86,7 @@ export default function MisRegister() {
                       >
                         {fmtVal(it.value, it.unit)} {it.unit !== "count" ? it.unit : ""}
                       </button>
-                      <Link className="ml-2 text-[10px] text-[var(--primary)]" to={metricHref(it.id, drill)}>Open</Link>
+                      <Link className="ml-2 text-[10px] text-[var(--primary)]" to={toMetric(it.id)}>Open</Link>
                     </td>
                     <td className="py-2 pr-3 w-28">
                       <SparkCell

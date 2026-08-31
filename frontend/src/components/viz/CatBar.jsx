@@ -83,6 +83,7 @@ export default function CatBar({
               name={s.name || s.key}
               fill={s.fill || seriesColor(s.key)}
               maxBarSize={42}
+              isAnimationActive={false}
               onClick={(d) => onSelect && onSelect(d)}
             >
               {series.length === 1 && data.map((r, i) => (

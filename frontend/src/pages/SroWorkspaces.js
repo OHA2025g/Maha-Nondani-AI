@@ -2,13 +2,14 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import api, { downloadExport } from "../lib/api";
 import { PageHeader, Panel, KpiCard, Loader, DataTable, CHART, Badge } from "../components/kit";
+import InsightPack from "../components/InsightPack";
 import {
   SRO_WORKSPACES, IGR_DISTRICTS, IGR_DISTRICT_DIVISION, defaultSroOffice, matchSroOffice, sroWorkspacePath,
 } from "../lib/modules";
 import { useAuth } from "../context/AuthContext";
 import { useDrill } from "../lib/drillContext";
 import { ACTION_METRIC } from "../lib/drillLinks";
-import { metricHref } from "../lib/metricLinks";
+import { useMetricHref } from "../lib/metricLinks";
 import MaharashtraMap from "../components/MaharashtraMap";
 import RankedBar from "@/components/viz/RankedBar";
 import CatBar from "@/components/viz/CatBar";
@@ -35,6 +36,7 @@ export default function SroWorkspaces() {
   const { workspaceId } = useParams();
   const { user, previewDistrict, previewOffice, setPreviewDistrict, setPreviewOffice } = useAuth();
   const drill = useDrill();
+  const toMetric = useMetricHref();
   const [searchParams, setSearchParams] = useSearchParams();
   const active = Math.min(7, Math.max(1, Number(workspaceId) || 1));
   const meta = SRO_WORKSPACES.find((w) => w.id === active);
@@ -137,14 +139,7 @@ export default function SroWorkspaces() {
 
   const prev = active > 1 ? active - 1 : null;
   const next = active < 7 ? active + 1 : null;
-  const hrefFor = (id) => metricHref(id, {
-    fy: drill.fy || "2025-26",
-    geoLevel: "sro",
-    geoKey: code || officeName,
-    division,
-    district,
-    sro: code,
-  });
+  const hrefFor = (id) => toMetric(id, { fy: drill.fy || "2025-26", division, district, sro: code });
   const qsOffice = user?.role === "IGR-HQ" ? officeName : undefined;
   const qsDist = user?.role === "IGR-HQ" ? district : undefined;
   const exportPath = qsDist
@@ -243,6 +238,7 @@ export default function SroWorkspaces() {
         <div className="text-sm text-[var(--crit)]">Failed to load workspace</div>
       ) : (
         <div className="grid gap-4">
+          <InsightPack module="workspace" data={pack} extra={{ label: meta?.name, geo }} />
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {(pack.tiles || []).map((t) => (
               <KpiCard
@@ -255,6 +251,7 @@ export default function SroWorkspaces() {
                 selected={drill.metricId === t.id}
                 onExplain={() => drill.setMetricId(t.id)}
                 href={hrefFor(t.id)}
+                spark={t.spark}
               />
             ))}
           </div>

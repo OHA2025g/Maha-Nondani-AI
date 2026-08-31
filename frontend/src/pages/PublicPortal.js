@@ -1,17 +1,13 @@
 import React, { useEffect, useState } from "react";
 import axios from "axios";
-import { useNavigate } from "react-router-dom";
 import { DataTable } from "../components/kit";
 import RankedBar from "@/components/viz/RankedBar";
 import Bullet from "@/components/viz/Bullet";
 import SparkCell from "@/components/viz/SparkCell";
-import { metricHref } from "../lib/metricLinks";
 
 const apiBase = process.env.REACT_APP_BACKEND_URL || "http://127.0.0.1:8000";
 
 export default function PublicPortal() {
-  const navigate = useNavigate();
-  const csatHref = metricHref("CIT-03");
   const [sat, setSat] = useState(null);
   const [caseId, setCaseId] = useState("");
   const [status, setStatus] = useState(null);
@@ -42,21 +38,15 @@ export default function PublicPortal() {
           testid="public-csat"
           title="Statewide CSAT"
           ariaLabel="Statewide CSAT bullet"
-          onSelect={() => navigate(csatHref)}
           rows={[{
             name: "CSAT",
             value: Number(sat?.statewide_csat) || 0,
             target: 5,
           }]}
         />
-        <button
-          type="button"
-          className="btn-ghost text-xs mt-2"
-          data-testid="public-csat-metric"
-          onClick={() => navigate(csatHref)}
-        >
-          Open CIT-03 metric
-        </button>
+        <p className="text-xs text-[var(--text-3)] mt-2" data-testid="public-csat-note">
+          Public CSAT is a statewide annotation only — not linked to a catalog metric page.
+        </p>
         <div className="text-xs text-[var(--text-3)] mt-2">Updated {sat?.updated}</div>
       </div>
       <div className="panel p-5 mt-4">

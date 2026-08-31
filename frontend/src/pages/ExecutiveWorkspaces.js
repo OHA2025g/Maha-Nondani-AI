@@ -2,10 +2,11 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import api from "../lib/api";
 import { PageHeader, Panel, KpiCard, Loader, DataTable, CHART } from "../components/kit";
+import InsightPack from "../components/InsightPack";
 import { EXECUTIVE_WORKSPACES, workspacePath } from "../lib/modules";
 import { useDrill } from "../lib/drillContext";
 import { workspaceDeepLink } from "../lib/drillLinks";
-import { metricHref } from "../lib/metricLinks";
+import { useMetricHref } from "../lib/metricLinks";
 import MaharashtraMap from "../components/MaharashtraMap";
 import { misQueryString } from "../components/MisFilters";
 import Waterfall from "@/components/viz/Waterfall";
@@ -37,6 +38,7 @@ function stackOne(name, counts) {
 export default function ExecutiveWorkspaces() {
   const { workspaceId } = useParams();
   const drill = useDrill();
+  const toMetric = useMetricHref();
   const active = Math.min(15, Math.max(1, Number(workspaceId) || 1));
   const [ws, setWs] = useState(null);
   const meta = EXECUTIVE_WORKSPACES.find((w) => w.id === active);
@@ -189,6 +191,7 @@ export default function ExecutiveWorkspaces() {
               <Link className="text-xs text-[var(--primary)]" to="/?tab=actions">Open Action Centre tab</Link>
             )}
           </div>
+          <InsightPack module="workspace" data={ws} extra={{ label: meta?.name, geo: filteredGeo }} />
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {(ws.tiles || []).map((t) => (
               <KpiCard
@@ -200,7 +203,8 @@ export default function ExecutiveWorkspaces() {
                 accent={t.meta?.certify_match ? CHART.green : CHART.primary}
                 selected={drill.metricId === t.id}
                 onExplain={() => drill.setMetricId(t.id)}
-                href={metricHref(t.id, drill)}
+                href={toMetric(t.id)}
+                spark={t.spark}
               />
             ))}
           </div>
@@ -510,7 +514,7 @@ export default function ExecutiveWorkspaces() {
                       sub={t.unit}
                       selected={drill.metricId === t.id}
                       onExplain={() => drill.setMetricId(t.id)}
-                      href={metricHref(t.id, drill)}
+                      href={toMetric(t.id)}
                       meta={t.collision_status ? { collision_status: t.collision_status } : undefined}
                     />
                   ))}

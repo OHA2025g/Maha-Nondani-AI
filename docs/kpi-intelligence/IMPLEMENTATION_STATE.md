@@ -1,28 +1,31 @@
 # Implementation state
 
-**Current phase:** 10 complete (program closeout on the generic metric page).  
-**Date:** 2026-08-18  
+**Current phase:** Program complete — KPI Intelligence closeout + 10-phase drill/visual plan (P1–P10) shipped.  
+**Date:** 2026-08-20  
 **Constraint:** Catalog IDs were **not** mass-renamed. Dashboard `/api/executive/*` and domain APIs were **not** deleted. There is still **one** React page: `pages/MetricDetail.js` at `/metrics/:metricId`.
+
+**Next:** None in the implementation queues (`GAP_LOOP_PLAN`, 10-phase canvas). Remaining holds are product/ops only (production PAdES cert; do not invent extra seed PII or unallocated v2 IDs).
 
 ---
 
-## Phase 10 decisions
+## Phase 10 decisions (program closeout + drill/visual hardening)
 
 1. **Same page** — Remaining experimental IDs (PEAK-01, SRO-REV / SRO-GROWTH / SRO-LOW) stay on `/metrics/:metricId`. Lineage is enabled for every family.
-2. **Prefix** — `PEAK-01` resolves to family PEAK (not a truncated PEA prefix).
-3. **Clickability** — 55/55 dashboard `KpiCard`s open a metric URL. Public CSAT and the Executive run-rate strip are documented non-cards.
-4. **URL / export / narrative** — `compare_to` and extras round-trip in the URL. CSV export includes formula, certification, filters, timestamp. Narrative uses authorised district aggregates and is labelled generated vs official.
+2. **Drill/visual P10** — Playwright proves REV-06 map/heatmap → URL; keyboard-selectable map districts; PDF export includes chart table mode (serialized geography, not a screenshot); workspace tiles carry in-hero sparks; Achievement × YoY league scatter on `/compare`; DQA field × district heatmap; NW-02 correlates_with RSK-04; SRO family reuses office RangeBar; CIT `session` documented as analogue only; unallocated pdf-dict-v2 IDs stay out of live visuals (PAY-06 allocated in EXTRA_CATALOG).
+3. **Clickability** — Dashboard `KpiCard`s open metric URLs (audit in `CLICKABILITY_AUDIT.md`). Public CSAT and non-card strips stay governed.
+4. **URL / export / narrative** — `compare_to` and extras round-trip in the URL. CSV / XLSX / native `%PDF` export include identity, FY, scope, filters, certification. Narrative uses authorised aggregates and is labelled generated vs official.
 5. **Actions** — Family-specific advisory next steps; work-queue create; no automatic enforcement.
-6. **Exceptions** — UI requests `limit=25` and pages with URL `offset`. API returns `total` for in-memory queues. Queue tables use CSS windowing (`data-table-window`); no extra virtualization library.
-7. **No new KPI pages** — Certification freeze remains `pdf-dict-v1`. Dashboard formulas were not rewritten to force reconcile.
+6. **Exceptions** — UI requests `limit=25` and pages with URL `offset`. API returns `total` for in-memory queues. Queue tables use CSS windowing (`data-table-window`).
+7. **Dictionary** — Live catalog rows remain `pdf-dict-v1`; PAY-06 is signed EXTRA_CATALOG amount (PAY-01 stays count). Dashboard formulas were not rewritten to force reconcile.
 
 ## Validation
 
 ```bash
-cd backend && .venv/bin/python -m pytest test_metric_registry.py test_semantic_layer.py test_metric_service.py test_rev_reg.py test_ops.py test_risk_net.py test_cit_pay_asr.py test_sys_dqa.py -q
+cd backend && python -m pytest test_metric_registry.py test_semantic_layer.py test_metric_service.py test_rev_reg.py test_ops.py test_risk_net.py test_cit_pay_asr.py test_sys_dqa.py test_pdf_dict_v2.py -q
 python3 backend/scripts/export_kpi_semantic.py
 cd frontend && CI=true yarn test --watchAll=false src/lib/metricQuery.test.js
-cd frontend && yarn a11y && yarn build
+cd frontend && yarn a11y
+cd frontend && E2E_BASE_URL=http://127.0.0.1:13000 E2E_API_URL=http://127.0.0.1:18000 yarn e2e e2e/03-metric-path.spec.js
 ```
 
 ---
@@ -30,21 +33,21 @@ cd frontend && yarn a11y && yarn build
 ## Phase 9 decisions
 
 1. **Same page** — CIT, PAY, ASR, SYS, DQA, and refund (PEN-07/08/09) use `/metrics/:metricId`. No `CitizenDetail.js` / `PayDetail.js` / `SystemDetail.js`.
-2. **Citizen** — Funnel, **Sankey**, friction heatmap, conversion table, language split, grievance themes. Drill: state → district → journey → stage → channel → session.
+2. **Citizen** — Funnel, **Sankey**, friction heatmap, conversion table, language split, grievance themes. Drill: state → district → journey → stage → channel → session (session is analogue via `cases` — no dedicated collection).
 3. **Refund** — Stage funnel, amount waterfall, clarification loops, officer concentration (no beneficiary field in seed). PEN-07/08 overlays from `refund_cases`.
 4. **Payment** — Recon waterfall, challan→bank→defacement funnel, online/office mix, paid-not-defaced queue. PAY-01 never overlaid from MIS ₹ Cr.
 5. **ASR** — Scatter, price/confidence histograms, zone queue, `/asr/simulate` formula. PEER-03 stays certify.
 6. **System** — Incident queue, connector scorecard, dependency map. SYS-01 availability stays certify 99.4. SYS-04/05 overlay from incidents when present.
-7. **Data quality** — Field completeness Pareto, missing-field heatmap, DQA-07 from MIS, DQA-03/06 from connector counts (certify formulas).
+7. **Data quality** — Field completeness Pareto, missing-field heatmap (field × district), DQA-07 from MIS, DQA-03/06 from connector counts (certify formulas).
 8. **Lineage** — Metric → Formula → Dataset → Transform → Source system → Record (sample id masked for non-HQ).
 
 ## Validation
 
 ```bash
-cd backend && .venv/bin/python -m pytest test_metric_registry.py test_semantic_layer.py test_metric_service.py test_rev_reg.py test_ops.py test_risk_net.py test_cit_pay_asr.py test_sys_dqa.py -q
+cd backend && python -m pytest test_metric_registry.py test_semantic_layer.py test_metric_service.py test_rev_reg.py test_ops.py test_risk_net.py test_cit_pay_asr.py test_sys_dqa.py -q
 python3 backend/scripts/export_kpi_semantic.py
 cd frontend && CI=true yarn test --watchAll=false src/lib/metricQuery.test.js
-cd frontend && yarn a11y && yarn build
+cd frontend && yarn a11y
 ```
 
 ---
@@ -64,15 +67,11 @@ cd frontend && yarn a11y && yarn build
 ## Validation
 
 ```bash
-cd backend && .venv/bin/python -m pytest test_metric_registry.py test_semantic_layer.py test_metric_service.py test_rev_reg.py test_ops.py test_risk_net.py -q
+cd backend && python -m pytest test_metric_registry.py test_semantic_layer.py test_metric_service.py test_rev_reg.py test_ops.py test_risk_net.py -q
 python3 backend/scripts/export_kpi_semantic.py
 cd frontend && CI=true yarn test --watchAll=false src/lib/metricQuery.test.js
-cd frontend && yarn a11y && yarn build
+cd frontend && yarn a11y
 ```
-
-## Next
-
-Phase 9: Citizen / Payment / ASR on the same generic page.
 
 ---
 
@@ -95,9 +94,6 @@ cd frontend && CI=true yarn test --watchAll=false src/lib/metricQuery.test.js
 cd frontend && yarn a11y && yarn build
 ```
 
-## Next
-
-Phase 8: follow the program brief (do not start until Phase 7 exit is accepted).
 
 ---
 
@@ -119,9 +115,6 @@ cd frontend && CI=true yarn test --watchAll=false src/lib/metricQuery.test.js
 cd frontend && yarn a11y && yarn build
 ```
 
-## Next
-
-Phase 7: follow the program brief (do not start until Phase 6 exit is accepted).
 
 ---
 
@@ -141,9 +134,6 @@ cd frontend && CI=true yarn test --watchAll=false src/lib/metricQuery.test.js
 cd frontend && yarn a11y && yarn build
 ```
 
-## Next
-
-Phase 6: follow the program brief (do not start until Phase 5 exit is accepted).
 
 ---
 
@@ -165,9 +155,6 @@ Phase 6: follow the program brief (do not start until Phase 5 exit is accepted).
 cd backend && python -m pytest test_metric_registry.py test_semantic_layer.py test_metric_service.py -q
 ```
 
-## Next
-
-Phase 5: single MetricDetail page consumes this engine (filters, visuals, status). No per-KPI pages.
 
 ---
 

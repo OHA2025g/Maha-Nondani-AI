@@ -13,6 +13,8 @@ class _Q:
     sro = ""
     article = "Sale Deed"
     compare_to = "2024-25"
+    extras = {"ageBucket": "8–30", "riskBand": "High"}
+    urban_rural = "urban"
 
     def geo_tuple(self):
         return "district", "Pune"
@@ -44,6 +46,9 @@ def test_identity_includes_governed_fields():
     assert values["FY"] == "2025-26"
     assert "Pune" in values["Scope"]
     assert "article=Sale Deed" in values["Filters"]
+    assert "ageBucket=8–30" in values["Filters"]
+    assert "riskBand=High" in values["Filters"]
+    assert "urbanRural=urban" in values["Filters"]
 
 
 def test_csv_and_xlsx_and_html_packs():

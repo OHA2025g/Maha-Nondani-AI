@@ -58,7 +58,7 @@ export default function Treemap({
     "value",
     maxCategories,
   )
-    .map((r) => ({ name: r.name, size: r.value, value: r.value }))
+    .map((r) => ({ ...r, name: r.name, size: r.value, value: r.value }))
     .filter((r) => r.size > 0);
 
   return (
@@ -79,7 +79,7 @@ export default function Treemap({
           nameKey="name"
           stroke="var(--surface)"
           content={<Tile />}
-          onClick={(d) => onSelect && onSelect(d)}
+          onClick={(d) => onSelect && onSelect(d?.payload || d)}
         />
       </ResponsiveContainer>
     </ChartFrame>

@@ -41,7 +41,7 @@ Source: `backend/semantic/drill.py`.
 | `relationship` | fraud_networks.edges |
 | `evidence` | /api/metrics/{id}/evidence |
 | `journey` | citizen_journey.funnel |
-| `session` | not a dedicated collection; case/session via cases |
+| `session` | **Analogue only** — case/session grain via `cases` (same pattern as `transaction` after FUT-TXN). Do **not** invent a `sessions` collection or session catalog IDs. |
 | `micro_market` | asr_zones |
 | `property` | fraud_networks property nodes / asr comparables |
 | `comparable` | asr_zones.comparable_count |
@@ -109,6 +109,7 @@ Edge types: `driver_of`, `derived_from`, `correlates_with`, `parent_of`, `child_
 | `RSK-11` | derived_from | `RSK-07` |
 | `NW-01` | correlates_with | `RSK-04` |
 | `NW-02` | child_of | `NW-01` |
+| `NW-02` | correlates_with | `RSK-04` |
 | `NW-07` | correlates_with | `RSK-02` |
 | `NW-08` | child_of | `NW-01` |
 | `NW-10` | correlates_with | `RSK-01` |

@@ -58,7 +58,8 @@ export default function ScatterPlot({
           <Scatter
             data={data}
             name={nameKey}
-            onClick={(p) => onSelect && p && onSelect(p)}
+            isAnimationActive={false}
+            onClick={(p) => onSelect && p && onSelect(p.payload || p)}
           >
             {data.map((r, i) => (
               <Cell

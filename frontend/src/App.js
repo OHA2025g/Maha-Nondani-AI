@@ -12,6 +12,12 @@ import Fraud from "@/pages/Fraud";
 import Office from "@/pages/Office";
 import Refund from "@/pages/Refund";
 import Citizen from "@/pages/Citizen";
+import CitizenJourneyRootRedirect from "@/pages/CitizenJourneyRootRedirect";
+import CitizenJourneyKpi from "@/pages/CitizenJourneyKpi";
+import CitizenJourneyRegistry from "@/pages/CitizenJourneyRegistry";
+import CitizenJourneyModule from "@/pages/CitizenJourneyModule";
+import CitizenJourneyStage from "@/pages/CitizenJourneyStage";
+import CitizenJourneyModuleRoute from "@/pages/CitizenJourneyModuleRoute";
 import Asr from "@/pages/Asr";
 import WorkQueue from "@/pages/WorkQueue";
 import Profile from "@/pages/Profile";
@@ -54,6 +60,12 @@ function AppRoutes() {
         <Route path="/office" element={<Office />} />
         <Route path="/refund" element={<Refund />} />
         <Route path="/citizen" element={<Citizen />} />
+        <Route path="/citizen-journey" element={<CitizenJourneyRootRedirect />} />
+        <Route path="/citizen-journey/registry" element={<CitizenJourneyRegistry />} />
+        <Route path="/citizen-journey/module/:moduleId" element={<CitizenJourneyModule />} />
+        <Route path="/citizen-journey/stage/:stageSlug" element={<CitizenJourneyStage />} />
+        <Route path="/citizen-journey/kpi/:kpiId" element={<CitizenJourneyKpi />} />
+        <Route path="/citizen-journey/:experience" element={<CitizenJourneyModuleRoute />} />
         <Route path="/asr" element={<Asr />} />
         <Route path="/work" element={<WorkQueue />} />
         <Route path="/profile" element={<Profile />} />

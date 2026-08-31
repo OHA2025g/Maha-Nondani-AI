@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import api from "../../lib/api";
-import { formatApiError } from "../../lib/metricQuery";
+import { formatApiError, scatterZoneCode, journeyStageFromSankey } from "../../lib/metricQuery";
 import { MetricEmptyState, MetricSection } from "./MetricStates";
 import Sankey from "@/components/viz/Sankey";
 import Donut from "@/components/viz/Donut";
@@ -28,7 +28,10 @@ export function MetricAsrScatter({ enabled, data, loading, error, onRetry, onSel
         nameKey="zone"
         xName="ASR"
         yName="Market"
-        onSelect={(p) => onSelect && p?.zone && onSelect(p.zone)}
+        onSelect={(p) => {
+          const z = scatterZoneCode(p);
+          if (z && onSelect) onSelect(z);
+        }}
         height={280}
         ariaLabel="Market versus ASR scatter"
         testid="metric-asr-scatter-plot"
@@ -98,14 +101,14 @@ export function MetricAsrSimulation({ enabled, metricId, zones, scope }) {
   );
 }
 
-export function MetricJourneyExtras({ enabled, data, loading, error, onRetry }) {
+export function MetricJourneyExtras({ enabled, data, loading, error, onRetry, onSelect }) {
   const conv = data?.conversion || [];
   const langs = data?.languages || [];
   return (
     <MetricSection
       enabled={enabled}
       title="Journey conversion and language"
-      subtitle="Sankey of consecutive citizen_journey funnel counts (flow = min of adjacent stages). Language split from the same mart."
+      subtitle="Sankey of consecutive citizen_journey funnel counts (flow = min of adjacent stages). Language mix is a statewide annotation only — not a filter drill."
       testid="metric-journey-extras"
       loading={loading}
       error={error}
@@ -120,6 +123,10 @@ export function MetricJourneyExtras({ enabled, data, loading, error, onRetry }) 
           rows={conv}
           nameKey="stage"
           valueKey="count"
+          onSelect={(n) => {
+            const stage = journeyStageFromSankey(n);
+            if (stage && onSelect) onSelect(stage);
+          }}
           table={{
             columns: [
               { key: "stage", label: "Stage" },
@@ -134,7 +141,7 @@ export function MetricJourneyExtras({ enabled, data, loading, error, onRetry }) 
         <Donut
           framed={false}
           testid="metric-journey-languages"
-          ariaLabel="Journey language mix"
+          ariaLabel="Journey language mix (statewide annotation)"
           rows={langs}
           nameKey="driver"
           valueKey="impact"

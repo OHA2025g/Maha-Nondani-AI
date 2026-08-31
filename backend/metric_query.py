@@ -89,6 +89,9 @@ def parse_metric_query(metric_id: str, params: dict[str, Any] | None) -> MetricQ
                 extras[key] = val
             continue
         rejected.append(key)
+    if "week" in raw:
+        rejected.append("week")
+    rejected = list(dict.fromkeys(rejected))
     if rejected:
         raise InvalidFilter(
             f"Unsupported filter(s) for {metric_id}: {', '.join(rejected)}",
@@ -131,6 +134,13 @@ def parse_metric_query(metric_id: str, params: dict[str, Any] | None) -> MetricQ
         date_from = date_to - timedelta(days=MAX_RANGE_DAYS)
 
     geo_level = raw.get("geoLevel") or "state"
+    if geo_level == "state":
+        if raw.get("sro"):
+            geo_level = "sro"
+        elif raw.get("district"):
+            geo_level = "district"
+        elif raw.get("division"):
+            geo_level = "division"
     if geo_level not in GEO_LEVELS:
         raise InvalidFilter("geoLevel must be state|division|district|sro", metric_id=metric_id, extra={"filter": "geoLevel"})
 

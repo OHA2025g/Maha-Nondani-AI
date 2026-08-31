@@ -54,12 +54,15 @@ async def seed_all(force=False):
         for c in ["districts", "sros", "revenue_series", "risk_cases", "fraud_networks",
                   "network_transactions",
                   "refund_cases", "asr_zones", "citizen_journey",
+                  "cj_journeys", "cj_journey_events",
                   "registration_facts", "appointment_slots"]:
             await db[c].delete_many({})
     elif await already_seeded():
         await ensure_mis_facts()
         await ensure_network_transactions()
         await ensure_metric_indexes()
+        from cj_journey_mart import ensure_cj_journey_mart
+        await ensure_cj_journey_mart()
         return
 
     districts = []
@@ -304,6 +307,8 @@ async def seed_all(force=False):
         "id": "statewide", "funnel": funnel, "frictions": frictions,
         "csat_trend": csat_trend, "call_drivers": call_drivers, "languages": languages,
     })
+    from cj_journey_mart import ensure_cj_journey_mart
+    await ensure_cj_journey_mart(force=force)
     await ensure_mis_facts(force=force)
     await ensure_metric_indexes()
 

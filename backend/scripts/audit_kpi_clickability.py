@@ -17,7 +17,7 @@ METRIC_ID = re.compile(r'metricHref\("([^"]+)"')
 
 # Not KpiCard — documented non-clickable or alternate navigation.
 DOCUMENTED_NON_KPICARD = [
-    ("PublicPortal statewide CSAT panel", "/public", "Links to /metrics/CIT-03 (login required)."),
+    ("PublicPortal statewide CSAT panel", "/public", "Statewide annotation only — not linked to a catalog metric (P8 #95)."),
     ("Run-rate strip on Executive", "/", "Derived pace/projection, not a catalog KPI card."),
     ("Executive workspace + MIS tiles", "/executive/workspaces/:id and /?tab=mis", "Not static KpiCard string IDs; href={metricHref(t.id)} / Open link. See WORKSPACE_TILE_AUDIT.md. Collision IDs keep catalog IDs."),
 ]

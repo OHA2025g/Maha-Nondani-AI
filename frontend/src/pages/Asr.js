@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import api from "../lib/api";
 import useFetch from "../lib/useFetch";
 import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, DataTable, ExportBtn, CHART } from "../components/kit";
+import InsightPack from "../components/InsightPack";
 import { fmtNum, fmtPct } from "../lib/api";
 import MaharashtraMap from "../components/MaharashtraMap";
 import { ArrowRight } from "lucide-react";
@@ -58,6 +59,8 @@ export default function Asr() {
         <KpiCard testid="as-conf" label="Avg Confidence" value={fmtPct(k.avg_confidence)} sub="model quality" accent={CHART.gold} href={metricHref("PEER-03")} />
         <KpiCard testid="as-zonecount" label="Zone Register" value={fmtNum(zones?.length || 0)} sub="all zones" accent={CHART.teal} href={metricHref("AREA-04")} />
       </div>
+
+      <InsightPack module="asr" data={data} extra={{ zones: zones || [] }} />
 
       <TabNav tabs={TABS} active={tab} onChange={setTab} testid="asr-tabs" />
 

@@ -3,6 +3,7 @@ import api from "../../lib/api";
 import { DataTable } from "../kit";
 import { MetricEmptyState, MetricSection, ExceptionsPager } from "./MetricStates";
 import { MetricChart, MetricHeatmapGrid } from "./MetricVisual";
+import { heatmapColKey } from "../../lib/metricQuery";
 import RangeBar from "@/components/viz/RangeBar";
 import Histogram from "@/components/viz/Histogram";
 import ChartFrame from "@/components/viz/ChartFrame";
@@ -196,7 +197,7 @@ export function MetricOpsHeatmaps({ enabled, data, loading, error, onRetry, onSe
         {blocks.map((b) => (
           <div key={b.title || b.kind}>
             <div className="label-xs mb-2">{b.title}</div>
-            <MetricHeatmapGrid rows={b.rows} onSelect={onSelect} />
+            <MetricHeatmapGrid rows={b.rows} onSelect={onSelect} colKey={heatmapColKey(null, b.kind)} />
           </div>
         ))}
       </div>

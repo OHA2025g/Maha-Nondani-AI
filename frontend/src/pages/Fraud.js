@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import api from "../lib/api";
 import useFetch from "../lib/useFetch";
 import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, DataTable, ExportBtn, CHART } from "../components/kit";
+import InsightPack from "../components/InsightPack";
 import { fmtNum, fmtPct } from "../lib/api";
 import MaharashtraMap from "../components/MaharashtraMap";
 import NetworkGraph from "../components/NetworkGraph";
@@ -57,6 +58,8 @@ export default function Fraud() {
         <KpiCard testid="fd-conv" label="Conversion Rate" value={fmtPct(k.conversion_rate)} sub="leads → cases" trend={3.5} accent={CHART.green} href={metricHref("NW-08")} />
         <KpiCard testid="fd-fnr" label="False-Network Rate" value={fmtPct(k.false_network_rate)} sub="lower is better" trend={-2.1} href={metricHref("NW-06")} />
       </div>
+
+      <InsightPack module="fraud" data={data} />
 
       <TabNav tabs={TABS} active={tab} onChange={setTab} testid="fraud-tabs" />
 

@@ -21,6 +21,7 @@ from analytics import (
 from mis import _aggregate, query_match
 from sro_scope import sro_mongo_or, sro_tokens
 from agg_cache import cache_get, cache_key, cache_set
+from config.kpi_governance import OVERLAY_HOLD_IDS, collision_for, collision_tile_meta
 from rev_reg import (
     article_rows,
     compare_pack,
@@ -39,6 +40,7 @@ from ops import (
     ageing_from_snap,
     age_heatmap,
     breach_queue,
+    case_in_age_bucket,
     burn_down,
     case_timeline,
     concentration,
@@ -55,6 +57,7 @@ from ops import (
     rejection_pareto,
     refund_amount_waterfall,
     refund_stage_funnel,
+    REFUND_STAGES,
     refund_status_rows,
     clarification_loop_rows,
     officer_concentration,
@@ -175,6 +178,7 @@ from semantic.contracts import (
     MetricSeriesResponse,
     MetricSummaryResponse,
 )
+from semantic.drill import breakdown_dimension
 from semantic.format_engine import format_value
 from semantic.status_engine import metric_status
 
@@ -185,6 +189,42 @@ EXCEPTIONS_MAX = 100
 def page_rows(rows, offset: int, limit: int) -> tuple[list, int]:
     seq = list(rows or [])
     return seq[offset:offset + limit], len(seq)
+
+
+def is_breach_row(row: dict | None) -> bool:
+    """SLA-breached / high-score / high-band exception — for pager jump."""
+    r = row or {}
+    if str(r.get("predicted_breach_band") or "").lower() == "high":
+        return True
+    if str(r.get("status") or "") in ("Breached", "breached", "At Risk"):
+        return True
+    left = r.get("remaining_sla")
+    if isinstance(left, (int, float)) and left <= 0:
+        return True
+    score = r.get("score")
+    if isinstance(score, (int, float)) and score >= 80:
+        return True
+    sev = str(r.get("severity") or "").lower()
+    if sev == "high" and str(r.get("status") or "") in (
+        "Open", "Under Review", "High wait", "Overloaded", "Requires review",
+    ):
+        return True
+    return False
+
+
+def first_breach_offset(rows, limit: int) -> int | None:
+    lim = max(int(limit or 1), 1)
+    for i, r in enumerate(rows or []):
+        if is_breach_row(r):
+            return (i // lim) * lim
+    return None
+
+
+def page_exceptions(rows, offset: int, limit: int) -> tuple[list, int, int | None]:
+    seq = list(rows or [])
+    breach = first_breach_offset(seq, limit)
+    sliced, total = page_rows(seq, offset, limit)
+    return sliced, total, breach
 
 
 def _as_contract(model, payload: dict) -> dict:
@@ -226,6 +266,30 @@ class MetricService:
         out["deprecated_alias"] = canonical != metric_id
         if out["deprecated_alias"]:
             out["deprecation_warning"] = f"{metric_id} is a legacy alias of {canonical}"
+        col = collision_for(canonical)
+        if col:
+            out["collision"] = {
+                "status": col.get("status"),
+                "canonical_decision": col.get("canonical_decision"),
+                "migration_decision": col.get("migration_decision"),
+                **collision_tile_meta(canonical),
+            }
+        if canonical in OVERLAY_HOLD_IDS:
+            out["overlay_hold"] = True
+        family = out.get("family")
+        notes = []
+        if canonical == "PAY-01":
+            notes.append("PAY-01 is Challans Generated (count). Do not overlay MIS ₹ Cr.")
+        if family == "SYS" or canonical == "SYS-01":
+            notes.append("Shared statewide. Drill only to connector/system — not district or SRO.")
+        if canonical == "RSK-04":
+            notes.append("Dual-read: overlay uses risk_score ≥ 80; certify control total still counts score ≥ 80.")
+        if family in ("ASR", "ZONE", "PEER", "AREA") or canonical.startswith(("ZONE", "PEER", "AREA")):
+            notes.append("ASR grain is district → zone. Do not mint DIV-/DIST-/SRO- catalog IDs.")
+        if family == "PEAK":
+            notes.append("Peak drill stops at month. Week is not a governed dimension.")
+        if notes:
+            out["grain_notes"] = notes
         return out
 
     def authorize(self, user: dict, metric_id: str, action: str = "read") -> dict:
@@ -652,6 +716,7 @@ class MetricService:
             series.append(point)
         if canonical.startswith(("REV", "REG")):
             series = enrich_series(series, snap, fy)
+        series = [p for p in series if p.get("value") is not None]
         return _as_contract(MetricSeriesResponse, {
             "metric_id": canonical, "series": series, "fy": fy, "unit": rec.get("unit"),
             "layers": ["value", "target", "cumulative", "prior", "forecast"] if canonical.startswith(("REV", "REG")) else (
@@ -659,20 +724,16 @@ class MetricService:
             ),
         })
 
-    def build_breakdown(self, rec: dict, *, level: str, key: str, dimension: str | None, districts: list, sros: list, district: str | None, article: str | None = None) -> dict:
+    def build_breakdown(self, rec: dict, *, level: str, key: str, dimension: str | None, districts: list, sros: list, district: str | None, article: str | None = None, extras: dict | None = None) -> dict:
         canonical = rec["id"]
-        dim = dimension or (
-            "article" if level == "sro" else
-            "division" if level == "state" else
-            "district" if level == "division" else
-            "sro"
-        )
-        next_level = "division"
+        dim = dimension or breakdown_dimension(canonical, level, extras)
+        next_level = dim
         rows = []
         if dim == "article" or level == "sro":
             rev = sum(d.get("revenue_cr") or 0 for d in districts)
             rows = article_rows(rev, article)
-            next_level = "transaction"
+            # Last-mile: instrument grain opens transactions_sample ledger (no new KPI ID).
+            next_level = "transaction" if article else "article"
             dim = "article"
         elif dim == "urbanRural":
             ur = _urban_rural(districts)
@@ -755,7 +816,17 @@ class MetricService:
                 "pendency": d.get("pendency"),
                 "risk_index": d.get("risk_index"),
             })
-        return _as_contract(MetricGeoResponse, {"metric_id": canonical, "valueKey": "value", "points": points})
+        return _as_contract(MetricGeoResponse, {
+            "metric_id": canonical,
+            "valueKey": "value",
+            "unit": rec.get("unit"),
+            "scale": (
+                "risk" if canonical.startswith(("RSK", "NW"))
+                else "achievement" if rec.get("unit") == "%" or _metric_rank_key(canonical) == "achievement"
+                else "magnitude"
+            ),
+            "points": points,
+        })
 
     async def list_metrics(self, user: dict, domain: str | None = None, module: str | None = None, q: str | None = None) -> dict:
         if not (can(user, "executive", "read")):
@@ -876,7 +947,7 @@ class MetricService:
         rec, rbac, query = self.parse(metric_id, params, user, perspective)
         districts = await self._districts(rbac, query)
         level, key = query.geo_tuple()
-        dim = query.dimension
+        dim = query.dimension or breakdown_dimension(rec["id"], level, query.extras)
         sros = await self._scoped_sros(rbac, query) if rec["id"].startswith(("SRV", "PEN", "CAP")) or dim == "sro" or level in ("district", "sro") else []
         if rec["id"].startswith(("SRV", "PEN", "CAP")):
             return await self._ops_breakdown(rec, rbac, query, districts, sros)
@@ -884,31 +955,22 @@ class MetricService:
             return await self._rsk_breakdown(rec, rbac, query, districts)
         if rec["id"].startswith(("CIT", "PAY")) or rec["id"].startswith(("ZONE", "PEER", "AREA")):
             return await self._cx_breakdown(rec, rbac, query, districts)
+        if rec["id"].startswith(("SYS", "DQA")):
+            return await self._plat_breakdown(rec, rbac, query, districts)
         if dim == "sro" or level in ("district", "sro"):
             sros = filter_sros(await self.db.sros.find({}, {"_id": 0}).to_list(500), rbac)
         return self.build_breakdown(
             rec, level=level, key=key, dimension=dim,
             districts=districts, sros=sros, district=query.district, article=query.article,
+            extras=query.extras,
         )
 
     async def _ops_breakdown(self, rec: dict, rbac: dict, query: MetricQuery, districts: list, sros: list) -> dict:
         canonical = rec["id"]
-        fam = canonical[:3]
         level, key = query.geo_tuple()
         extras = query.extras or {}
-        dim = query.dimension
-        if not dim:
-            if extras.get("ageBucket") or extras.get("serviceType") or extras.get("slot"):
-                dim = "case"
-            elif level == "sro":
-                dim = "serviceType" if fam == "SRV" else ("ageBucket" if fam == "PEN" else "slot")
-            elif level == "state":
-                dim = "division"
-            elif level == "division":
-                dim = "district"
-            else:
-                dim = "sro"
-        if dim in ("serviceType", "slot", "ageBucket", "case"):
+        dim = query.dimension or breakdown_dimension(canonical, level, extras)
+        if dim in ("serviceType", "slot", "ageBucket", "case", "officer"):
             docs, slots, refunds, work = [], [], [], []
             try:
                 docs = await self._facts_docs(rbac, query)
@@ -931,7 +993,7 @@ class MetricService:
                 work = []
             if dim == "serviceType":
                 rows = group_counts(docs, "service_type")
-                return _as_contract(MetricBreakdownResponse, {"metric_id": canonical, "dimension": dim, "next_level": "case", "rows": rows})
+                return _as_contract(MetricBreakdownResponse, {"metric_id": canonical, "dimension": dim, "next_level": "serviceType", "rows": rows})
             if dim == "slot":
                 if slots:
                     used = {}
@@ -940,12 +1002,30 @@ class MetricService:
                     rows = [{"name": k, "value": v, "attribution": "descriptive"} for k, v in sorted(used.items(), key=lambda x: -x[1])]
                 else:
                     rows = group_counts(docs, "slot")
-                return _as_contract(MetricBreakdownResponse, {"metric_id": canonical, "dimension": dim, "next_level": "case", "rows": rows})
+                # Last-mile: slot → appointment/case evidence
+                next_slot = "case" if extras.get("slot") else "slot"
+                return _as_contract(MetricBreakdownResponse, {"metric_id": canonical, "dimension": dim, "next_level": next_slot, "rows": rows})
+            if dim == "officer":
+                rows = group_counts(docs, "officer") if docs else []
+                if not rows:
+                    q_off = dict(self._mongo_scope(rbac))
+                    if query.district:
+                        q_off["district"] = query.district
+                    try:
+                        refunds_o = await self.db.refund_cases.find(q_off, {"_id": 0}).to_list(200)
+                    except Exception:
+                        refunds_o = []
+                    counts = {}
+                    for c in refunds_o:
+                        k = c.get("officer") or "—"
+                        counts[k] = counts.get(k, 0) + 1
+                    rows = [{"name": k, "value": v, "attribution": "descriptive"} for k, v in sorted(counts.items(), key=lambda x: -x[1])]
+                return _as_contract(MetricBreakdownResponse, {"metric_id": canonical, "dimension": "officer", "next_level": "officer", "rows": rows})
             if dim == "ageBucket":
                 _, snap = await self._snapshot_value(rbac, canonical, districts, query)
                 ageing = ageing_from_facts(docs) or ageing_from_snap(snap)
                 rows = [{"name": r["bucket"], "value": r["count"], "attribution": "descriptive"} for r in ageing]
-                return _as_contract(MetricBreakdownResponse, {"metric_id": canonical, "dimension": dim, "next_level": "case", "rows": rows})
+                return _as_contract(MetricBreakdownResponse, {"metric_id": canonical, "dimension": dim, "next_level": "ageBucket", "rows": rows})
             pool = refunds if canonical.startswith(("PEN-07", "PEN-08")) else (list(refunds) + list(work))
             if not pool:
                 pending = [d for d in docs if d.get("pending")]
@@ -953,12 +1033,15 @@ class MetricService:
             extras_age = extras.get("ageBucket")
             extras_svc = extras.get("serviceType")
             extras_slot = extras.get("slot")
+            extras_officer = extras.get("officer")
             if extras_age:
-                pool = [c for c in pool if (c.get("age_bucket") or "") == extras_age]
+                pool = [c for c in pool if case_in_age_bucket(c, extras_age)]
             if extras_svc:
                 pool = [c for c in pool if (c.get("service_type") or "") == extras_svc]
             if extras_slot:
                 pool = [c for c in pool if (c.get("slot") or "") == extras_slot]
+            if extras_officer:
+                pool = [c for c in pool if (c.get("officer") or c.get("assignee") or c.get("owner") or "") == extras_officer]
             queue = breach_queue(pool, metric_id=canonical)
             rows = [{
                 "name": r.get("id") or r.get("title"),
@@ -972,38 +1055,15 @@ class MetricService:
         return self.build_breakdown(
             rec, level=level, key=key, dimension=dim,
             districts=districts, sros=sros, district=query.district, article=query.article,
+            extras=extras,
         )
 
     async def _rsk_breakdown(self, rec: dict, rbac: dict, query: MetricQuery, districts: list) -> dict:
         canonical = rec["id"]
-        fam = canonical[:3]
         level, key = query.geo_tuple()
         extras = query.extras or {}
-        dim = query.dimension
+        dim = query.dimension or breakdown_dimension(canonical, level, extras)
         cases, nets = await self._rsk_scope(rbac, query)
-        if not dim:
-            if fam == "NW":
-                if extras.get("entity") or dim == "relationship":
-                    dim = "relationship"
-                elif extras.get("network"):
-                    dim = "entity"
-                elif level in ("district", "sro"):
-                    dim = "network"
-                elif level == "division":
-                    dim = "district"
-                else:
-                    dim = "district"
-            else:
-                if extras.get("riskBand"):
-                    dim = "case"
-                elif level == "sro":
-                    dim = "riskBand"
-                elif level == "state":
-                    dim = "division"
-                elif level == "division":
-                    dim = "district"
-                else:
-                    dim = "sro"
         if dim == "division":
             rows = division_rsk_rows(districts, canonical, cases, nets)
             return _as_contract(MetricBreakdownResponse, {"metric_id": canonical, "dimension": "division", "next_level": "division", "rows": rows})
@@ -1027,7 +1087,7 @@ class MetricService:
                 counts.setdefault(c.get("sro") or "—", []).append(c)
             rows = [{"name": k, "code": k, "value": len(v), "attribution": "descriptive"} for k, v in counts.items()]
             return _as_contract(MetricBreakdownResponse, {
-                "metric_id": canonical, "dimension": "sro", "next_level": "riskBand",
+                "metric_id": canonical, "dimension": "sro", "next_level": "sro",
                 "rows": sorted(rows, key=lambda r: -r["value"]),
             })
         if dim == "riskBand":
@@ -1036,7 +1096,7 @@ class MetricService:
                 score = c.get("risk_score") or 0
                 bands["High" if score >= 80 else ("Medium" if score >= 50 else "Low")] += 1
             rows = [{"name": k, "value": v, "attribution": "descriptive"} for k, v in bands.items()]
-            return _as_contract(MetricBreakdownResponse, {"metric_id": canonical, "dimension": "riskBand", "next_level": "case", "rows": rows})
+            return _as_contract(MetricBreakdownResponse, {"metric_id": canonical, "dimension": "riskBand", "next_level": "riskBand", "rows": rows})
         if dim == "network":
             rows = [{
                 "name": n.get("network_id") or n.get("id"),
@@ -1078,11 +1138,69 @@ class MetricService:
         } for r in queue]
         return _as_contract(MetricBreakdownResponse, {"metric_id": canonical, "dimension": "case", "next_level": "case", "rows": rows})
 
+    async def _plat_breakdown(self, rec: dict, rbac: dict, query: MetricQuery, districts: list) -> dict:
+        """SYS / DQA last-mile — qualityDimension from missing_fields; SYS stays system grain."""
+        canonical = rec["id"]
+        level, _key = query.geo_tuple()
+        extras = query.extras or {}
+        dim = query.dimension or breakdown_dimension(canonical, level, extras)
+        if canonical.startswith("DQA"):
+            docs = []
+            try:
+                docs = await self._facts_docs(rbac, query)
+            except Exception:
+                docs = []
+            pack = None
+            try:
+                slots = await self._slots(rbac, query)
+                sros = await self._scoped_sros(rbac, query)
+                pack = _aggregate(docs, slots, sros, query.fy if query else None)
+            except Exception:
+                pack = None
+            breakdowns = pack[2] if isinstance(pack, tuple) and len(pack) > 2 else {}
+            if dim == "qualityDimension" or extras.get("qualityDimension") or level == "district":
+                rows = field_completeness(breakdowns)
+                if not rows:
+                    # Fallback: governed static quality fields with observed missing counts
+                    counts = {}
+                    for d in docs:
+                        mf = d.get("missing_fields")
+                        if isinstance(mf, list):
+                            for f in mf:
+                                counts[f] = counts.get(f, 0) + 1
+                        elif isinstance(mf, str) and mf:
+                            counts[mf] = counts.get(mf, 0) + 1
+                    rows = [{"name": k, "value": v, "attribution": "descriptive"} for k, v in sorted(counts.items(), key=lambda x: -x[1])]
+                else:
+                    rows = [{"name": r.get("driver"), "value": r.get("impact"), "attribution": "descriptive"} for r in rows]
+                qdim = extras.get("qualityDimension")
+                if qdim:
+                    rows = [r for r in rows if r.get("name") == qdim] or rows
+                return _as_contract(MetricBreakdownResponse, {
+                    "metric_id": canonical, "dimension": "qualityDimension",
+                    "next_level": "qualityDimension", "rows": rows,
+                })
+            rows = [{"name": d.get("name"), "division": d.get("division"), "value": d.get("registrations") or 0, "attribution": "descriptive"} for d in districts]
+            return _as_contract(MetricBreakdownResponse, {
+                "metric_id": canonical, "dimension": "district", "next_level": "district",
+                "rows": sorted(rows, key=lambda r: -(r.get("value") or 0)),
+            })
+        # SYS — connector / system only
+        connectors = []
+        try:
+            connectors = await self.db.connector_status.find({}, {"_id": 0}).to_list(50)
+        except Exception:
+            connectors = []
+        rows = [{"name": c.get("name") or c.get("id"), "id": c.get("id"), "value": 1 if (c.get("status") or "") in ("live", "certified-sandbox") else 0, "status": c.get("status"), "attribution": "descriptive"} for c in connectors]
+        return _as_contract(MetricBreakdownResponse, {
+            "metric_id": canonical, "dimension": "system", "next_level": "system", "rows": rows,
+        })
+
     async def _cx_breakdown(self, rec: dict, rbac: dict, query: MetricQuery, districts: list) -> dict:
         canonical = rec["id"]
         level, _key = query.geo_tuple()
         extras = query.extras or {}
-        dim = query.dimension
+        dim = query.dimension or breakdown_dimension(canonical, level, extras)
         if canonical.startswith(("ZONE", "PEER", "AREA")):
             zones = await self._asr_zones(rbac, query)
             if extras.get("zone") or dim in ("micro_market", "property", "comparable"):
@@ -1091,7 +1209,7 @@ class MetricService:
                 return _as_contract(MetricBreakdownResponse, {"metric_id": canonical, "dimension": "comparable", "next_level": "comparable", "rows": rows})
             if level == "district" or dim == "zone" or query.district:
                 rows = zone_rows(zones)
-                return _as_contract(MetricBreakdownResponse, {"metric_id": canonical, "dimension": "zone", "next_level": "zone", "rows": rows})
+                return _as_contract(MetricBreakdownResponse, {"metric_id": canonical, "dimension": "zone", "next_level": "comparable", "rows": rows})
             rows = []
             for d in districts:
                 rows.append({
@@ -1119,6 +1237,16 @@ class MetricService:
                 "rows": sorted(rows, key=lambda r: -(r.get("value") or 0)),
             })
         sros = await self._scoped_sros(rbac, query)
+        if canonical.startswith("PAY") and dim == "defaceStatus":
+            docs = []
+            try:
+                docs = await self._facts_docs(rbac, query)
+            except Exception:
+                docs = []
+            rows = group_counts(docs, "deface_status")
+            return _as_contract(MetricBreakdownResponse, {
+                "metric_id": canonical, "dimension": "defaceStatus", "next_level": "defaceStatus", "rows": rows,
+            })
         if dim == "sro" or level == "district":
             rows = [{"name": s.get("code") or s.get("name"), "code": s.get("code"), "district": s.get("district"), "value": s.get("revenue_cr"), "attribution": "descriptive"} for s in sros]
             return _as_contract(MetricBreakdownResponse, {"metric_id": canonical, "dimension": "sro", "next_level": "sro", "rows": rows})
@@ -1230,7 +1358,7 @@ class MetricService:
                 "property_mix": property_mix,
                 "note": "Descriptive contribution from catalog splits and marts — not statistical causation.",
             })
-        if canonical.startswith(("SRV", "PEN", "CAP")):
+        if canonical.startswith(("SRV", "PEN", "CAP")) or canonical.startswith("SRO"):
             return await self._ops_drivers(rec, rbac, query)
         ur = _urban_rural(districts)
         drivers = [
@@ -1281,13 +1409,15 @@ class MetricService:
             "waterfall_title": "Pending refund amount by stage (₹ Lakh)" if canonical.startswith(("PEN-07", "PEN-08", "PEN-09")) else "Wait / completion components",
             "heatmap": heatmap,
             "heatmap_title": "District × age" if canonical.startswith("PEN") else "Weekday × slot (not clock-hour)",
+            "heatmap_col": "ageBucket" if canonical.startswith("PEN") else "slot",
             "heatmaps": [
                 {"title": "Weekday × slot", "rows": slot_heatmap(slots), "kind": "slot"},
                 {"title": "Counter utilisation", "rows": counter_heatmap(sros), "kind": "counter"},
                 {"title": "Age heatmap", "rows": age_heatmap(districts, snap), "kind": "age"},
             ],
             "funnel": funnel,
-            "funnel_title": "Refund stages" if canonical.startswith("PEN-07") else "Service process",
+            "funnel_title": "Refund stages (refund_cases.stage)" if canonical.startswith("PEN-07") else "Service process",
+            "funnel_stages": list(REFUND_STAGES) if canonical.startswith(("PEN-07", "PEN-08", "PEN-09")) else None,
             "ageing": ageing,
             "boxplot": wait_boxplot(sros),
             "demand_capacity": demand_capacity(sros),
@@ -1337,6 +1467,7 @@ class MetricService:
             "funnel_title": "Alert → review → confirmation (case mart only; not screened volume)",
             "heatmap": reason_heatmap(districts, cases) if is_rsk else network_heatmap(districts, nets),
             "heatmap_title": "District × reason" if is_rsk else "District × network severity",
+            "heatmap_col": "riskReason" if is_rsk else "severity",
             "histogram": score_histogram(cases) if is_rsk else [],
             "confidence_histogram": confidence_histogram(cases) if is_rsk else [],
             "fp_trend": fp_trend(cases) if is_rsk else [],
@@ -1349,6 +1480,20 @@ class MetricService:
             "cycle_flags": cycle_flags(nets),
             "geo_concentration": geo_concentration(nets) if not is_rsk else [],
             "exposure_pareto": exposure_pareto(nets) if not is_rsk else [],
+            "investigation_timeline": (
+                [
+                    {
+                        "name": n.get("network_id") or n.get("id") or n.get("name"),
+                        "date": n.get("updated") or n.get("created") or n.get("opened"),
+                        "status": n.get("status") or extras.get("investigationStatus") or "Lead",
+                        "value": n.get("risk_score") or 0,
+                        "event": n.get("status") or "Lead",
+                    }
+                    for n in (nets or [])
+                    if not extras.get("investigationStatus") or (n.get("status") or "") == extras.get("investigationStatus")
+                ][:40]
+                if not is_rsk else []
+            ),
             "note": "Analytical lead only — not an official finding. Human review required; no automatic allegation, penalty, or refusal.",
         })
 
@@ -1437,7 +1582,8 @@ class MetricService:
             "metric_id": canonical, "kind": "quality",
             "drivers": field_completeness(breakdowns),
             "heatmap": quality_heatmap(districts, docs),
-            "heatmap_title": "District × missing fields",
+            "heatmap_title": "District × quality field (missing_fields)",
+            "heatmap_col": "qualityDimension",
             "connectors": connector_scorecard(connectors),
             "attribution": "descriptive",
             "note": "DQA-07 overlays MIS missing %. Completeness/timeliness stay certify constants.",
@@ -1454,6 +1600,7 @@ class MetricService:
         q = self._mongo_scope(rbac)
         rows = []
         total = None
+        breach_off = None
         if canonical.startswith(("RSK", "NW")):
             cases, nets = await self._rsk_scope(rbac, query)
             if canonical.startswith("RSK"):
@@ -1463,11 +1610,11 @@ class MetricService:
             for r in rows:
                 if rbac.get("role") and rbac.get("role") != "IGR-HQ":
                     r["owner"] = "masked"
-            rows, total = page_rows(rows, offset, limit)
+            rows, total, breach_off = page_exceptions(rows, offset, limit)
             await log_event(actor=user, action="view", resource="metric_exceptions", resource_id=canonical,
                             meta={"kind": "risk_case" if canonical.startswith("RSK") else "network", "count": len(rows)})
         elif canonical.startswith("CIT"):
-            rows, total = page_rows(grievance_queue(metric_id=canonical), offset, limit)
+            rows, total, breach_off = page_exceptions(grievance_queue(metric_id=canonical), offset, limit)
             await log_event(actor=user, action="view", resource="metric_exceptions", resource_id=canonical,
                             meta={"kind": "grievance", "count": len(rows)})
         elif canonical.startswith(("ZONE", "PEER", "AREA")):
@@ -1480,7 +1627,7 @@ class MetricService:
                 "recommended_action": "Committee review — simulation is advisory",
                 "human_review_required": True,
             } for z in zones if z.get("recommendation") == "Revise Up"]
-            rows, total = page_rows(rows, offset, limit)
+            rows, total, breach_off = page_exceptions(rows, offset, limit)
             await log_event(actor=user, action="view", resource="metric_exceptions", resource_id=canonical,
                             meta={"kind": "asr_zone", "count": len(rows)})
         elif canonical.startswith("PAY"):
@@ -1489,7 +1636,7 @@ class MetricService:
                 docs = await self._facts_docs(rbac, query)
             except Exception:
                 docs = []
-            rows, total = page_rows(paid_not_defaced_queue(docs, metric_id=canonical), offset, limit)
+            rows, total, breach_off = page_exceptions(paid_not_defaced_queue(docs, metric_id=canonical), offset, limit)
             await log_event(actor=user, action="view", resource="metric_exceptions", resource_id=canonical,
                             meta={"kind": "payment", "count": len(rows)})
         elif canonical.startswith("SYS"):
@@ -1498,7 +1645,7 @@ class MetricService:
                 incidents = await self.db.incidents.find({}, {"_id": 0}).to_list(50)
             except Exception:
                 incidents = []
-            rows, total = page_rows(incident_queue(incidents), offset, limit)
+            rows, total, breach_off = page_exceptions(incident_queue(incidents), offset, limit)
             await log_event(actor=user, action="view", resource="metric_exceptions", resource_id=canonical,
                             meta={"kind": "incident", "count": len(rows)})
         elif canonical.startswith("DQA"):
@@ -1509,7 +1656,7 @@ class MetricService:
                 "metric": canonical, "recommended_action": "Steward review",
                 "human_review_required": True,
             } for c in connectors]
-            rows, total = page_rows(rows, offset, limit)
+            rows, total, breach_off = page_exceptions(rows, offset, limit)
             await log_event(actor=user, action="view", resource="metric_exceptions", resource_id=canonical,
                             meta={"kind": "connector", "count": len(rows)})
         elif canonical.startswith(("PEN", "SRV", "CAP")):
@@ -1530,6 +1677,9 @@ class MetricService:
             except Exception:
                 sros = []
             pool = refunds if canonical.startswith(("PEN-07", "PEN-08")) else (list(refunds) + list(work))
+            age_wanted = (query.extras or {}).get("ageBucket")
+            if age_wanted:
+                pool = [c for c in pool if case_in_age_bucket(c, age_wanted)]
             if canonical.startswith("CAP"):
                 overloaded = [s for s in sros if (s.get("utilisation") or 0) > 100]
                 rows = [{
@@ -1551,16 +1701,16 @@ class MetricService:
                 } for s in slow]
             else:
                 rows = breach_queue(pool, metric_id=canonical)
-            rows, total = page_rows(rows, offset, limit)
+            rows, total, breach_off = page_exceptions(rows, offset, limit)
             await log_event(actor=user, action="view", resource="metric_exceptions", resource_id=canonical,
                             meta={"kind": "ops_queue", "count": len(rows)})
         elif canonical.startswith(("REV", "REG")):
             _, key = query.geo_tuple()
             txns = sample_transactions(key, query.article, rbac.get("role"))
-            sliced, total = page_rows(txns, offset, limit)
-            rows = [{"id": t.get("id"), "title": t.get("article"), "district": t.get("district"),
-                     "severity": "High" if (t.get("consideration") not in (None, "masked") and str(t.get("consideration")).startswith("≥")) else "Medium",
-                     "status": t.get("status"), "metric": canonical} for t in sliced]
+            mapped = [{"id": t.get("id"), "title": t.get("article"), "district": t.get("district"),
+                       "severity": "High" if (t.get("consideration") not in (None, "masked") and str(t.get("consideration")).startswith("≥")) else "Medium",
+                       "status": t.get("status"), "metric": canonical} for t in txns]
+            rows, total, breach_off = page_exceptions(mapped, offset, limit)
             await log_event(actor=user, action="view", resource="metric_exceptions", resource_id=canonical,
                             meta={"kind": "transaction", "count": len(rows)})
         else:
@@ -1578,6 +1728,8 @@ class MetricService:
         }
         if total is not None:
             payload["total"] = total
+        if breach_off is not None:
+            payload["first_breach_offset"] = breach_off
         return _as_contract(MetricExceptionResponse, payload)
 
     async def evidence(self, user: dict, metric_id: str, params: dict, perspective: str | None) -> dict:
@@ -1599,6 +1751,11 @@ class MetricService:
             q = dict(self._mongo_scope(rbac))
             if query.district:
                 q["district"] = query.district
+            extras = query.extras or {}
+            if extras.get("slot"):
+                q["slot"] = extras["slot"]
+            if extras.get("officer"):
+                q["officer"] = extras["officer"]
             try:
                 cases = await self.db.refund_cases.find(q, {"_id": 0}).to_list(40)
             except Exception:
@@ -1608,6 +1765,27 @@ class MetricService:
                     cases = await self.db.cases.find(q, {"_id": 0}).to_list(40)
                 except Exception:
                     cases = []
+            if extras.get("slot") and not cases:
+                try:
+                    slots = await self._slots(rbac, query)
+                    items = [{
+                        "type": "appointment",
+                        "id": s.get("id") or f"{s.get('sro')}-{s.get('slot')}-{s.get('date')}",
+                        "title": f"Slot {s.get('slot')}",
+                        "detail": f"{s.get('sro') or ''} · used {s.get('used')} / {s.get('capacity')}",
+                        "slot": s.get("slot"),
+                        "district": s.get("district"),
+                        "sro": s.get("sro") or s.get("code"),
+                        "date": s.get("date"),
+                    } for s in slots if (s.get("slot") or "") == extras.get("slot")]
+                    await log_event(actor=user, action="view", resource="metric_evidence", resource_id=canonical,
+                                    meta={"kind": "appointment_slot", "count": len(items)})
+                    return _as_contract(MetricEvidenceResponse, {
+                        "metric_id": canonical, "evidence": items,
+                        "note": "Appointment slot evidence from appointment_slots. Human review required.",
+                    })
+                except Exception:
+                    items = []
             items = []
             for c in cases:
                 row = mask_case(c, rbac.get("role"))
@@ -1645,11 +1823,19 @@ class MetricService:
             })
         if canonical.startswith(("ZONE", "PEER", "AREA")):
             zones = await self._asr_zones(rbac, query)
-            items = zone_rows(zones)[:20]
+            extras = query.extras or {}
+            zone_code = extras.get("zone")
+            if zone_code:
+                zone = next((z for z in zones if z.get("zone_code") == zone_code), None)
+                items = comparable_rows(zone or {}) if zone else []
+                note = f"Comparables for zone {zone_code} from asr_zones.comparable_count — count-only, no invented sale IDs."
+            else:
+                items = zone_rows(zones)[:20]
+                note = "Zone evidence from asr_zones. Select a zone for comparables. Simulation is advisory."
             await log_event(actor=user, action="view", resource="metric_evidence", resource_id=canonical, meta={"kind": "asr_zone", "count": len(items)})
             return _as_contract(MetricEvidenceResponse, {
                 "metric_id": canonical, "evidence": items,
-                "note": "Zone evidence from asr_zones. Simulation is advisory.",
+                "note": note,
             })
         if canonical.startswith(("RSK", "NW")):
             cases, nets = await self._rsk_scope(rbac, query)
@@ -1725,8 +1911,19 @@ class MetricService:
             lineage_rows = await self.db.lineage.find({}, {"_id": 0}).sort("ts", -1).to_list(20)
         except Exception:
             lineage_rows = []
+        mid = rec["id"]
+        overlay_hold = mid in OVERLAY_HOLD_IDS
+        col = collision_for(mid)
+        # Overlay holds are never silent certify matches; other certified IDs report match
+        # unless CROSSWALK marks a semantic/governed conflict.
+        if overlay_hold:
+            certify_match = False
+        elif col and col.get("status") in ("semantic_gap", "governed_conflict"):
+            certify_match = False
+        else:
+            certify_match = bool(rec.get("certified")) and (rec.get("certification_status") or "certified") == "certified"
         return _as_contract(MetricLineageResponse, {
-            "metric_id": rec["id"],
+            "metric_id": mid,
             "formula": rec.get("formula"),
             "source_systems": rec.get("source_systems"),
             "source_datasets": rec.get("source_datasets"),
@@ -1739,6 +1936,9 @@ class MetricService:
             "chain": chain,
             "records": lineage_rows[:8],
             "sample_record": sample_id,
+            "overlay_hold": overlay_hold,
+            "certify_match": certify_match,
+            "collision_status": (col or {}).get("status"),
         })
 
     async def related(self, user: dict, metric_id: str) -> dict:
@@ -1771,7 +1971,22 @@ class MetricService:
         if rec["id"] in ("REV-06", "REV-08", "REV-09", "REV-10"):
             tgt = round(sum(d.get("target_cr") or 0 for d in districts), 2)
         forecast = snap.get("REV-10") if rec["id"].startswith("REV") else None
-        return self.build_compare(rec, value, snap, query.fy, query.compare_to, target=tgt, forecast=forecast, state_value=state_value, peer=peer)
+        pack = self.build_compare(rec, value, snap, query.fy, query.compare_to, target=tgt, forecast=forecast, state_value=state_value, peer=peer)
+        # Achievement × YoY league (Command Centre movers analogue — no new KPI IDs)
+        league = []
+        for d in districts:
+            name = d.get("name")
+            if not name:
+                continue
+            league.append({
+                "name": name,
+                "division": d.get("division"),
+                "achievement": _pct(d.get("revenue_cr") or 0, d.get("target_cr") or 0),
+                "growth_yoy": d.get("growth_yoy") or 0,
+                "revenue_cr": d.get("revenue_cr"),
+            })
+        pack["league"] = sorted(league, key=lambda r: -(r.get("achievement") or 0))
+        return pack
 
     async def narrative(self, user: dict, metric_id: str, body: dict | None, perspective: str | None) -> dict:
         rec, rbac, query = self.parse(metric_id, body or {}, user, perspective)
@@ -1820,6 +2035,7 @@ class MetricService:
             "metric_id": rec["id"],
             "reply": merged["reply"],
             "official_value": value,
+            "unit": rec.get("unit"),
             "formula": rec.get("formula"),
             "degraded": merged["degraded"],
             "generated": True,
@@ -1979,7 +2195,25 @@ class MetricService:
             raise InvalidFilter("Export format must be csv, xlsx, or pdf", metric_id=rec["id"], extra={"filter": "format"})
         identity = identity_pairs(rec, query)
         rows = table_rows(districts, rec["id"], self._geo_value)
-        payload, media, suffix = render_pack(kind, identity, rows, officer=user.get("email") or "", scope=rbac)
+        chart_sections = None
+        if kind == "pdf":
+            chart_sections = [{
+                "title": "Geography",
+                "columns": ["District", "Value", "Achievement_%"],
+                "rows": [
+                    [
+                        d.get("name"),
+                        self._geo_value(d, rec["id"]),
+                        _pct(d.get("revenue_cr") or 0, d.get("target_cr") or 0),
+                    ]
+                    for d in districts
+                    if d.get("name")
+                ],
+            }]
+            identity = list(identity) + [("Chart table mode", "Geography serialized as table — not a screenshot")]
+        payload, media, suffix = render_pack(
+            kind, identity, rows, officer=user.get("email") or "", scope=rbac, chart_sections=chart_sections,
+        )
         await log_event(
             actor=user,
             action="export",

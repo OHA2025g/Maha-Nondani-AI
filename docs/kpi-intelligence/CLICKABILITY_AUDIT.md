@@ -1,8 +1,8 @@
 # KPI clickability audit
 
-Scanned `55` `<KpiCard>` instances under `frontend/src/pages`.
+Scanned `67` `<KpiCard>` instances under `frontend/src/pages`.
 
-**Clickable:** 55 · **Missing href:** 0
+**Clickable:** 67 · **Missing href:** 0
 
 Governed cards must open `/metrics/:metricId` via `href={metricHref(...)}`.
 Semantic-gap nearest-IDs (e.g. screened → RSK-01) remain clickable; the gap is documented in KPI_CROSSWALK.md.
@@ -11,7 +11,7 @@ Semantic-gap nearest-IDs (e.g. screened → RSK-01) remain clickable; the gap is
 
 | Surface | Route | Reason |
 |---------|-------|--------|
-| PublicPortal statewide CSAT panel | `/public` | Links to /metrics/CIT-03 (login required). |
+| PublicPortal statewide CSAT panel | `/public` | Statewide annotation only — not linked to a catalog metric (P8 #95). |
 | Run-rate strip on Executive | `/` | Derived pace/projection, not a catalog KPI card. |
 | Executive workspace + MIS tiles | `/executive/workspaces/:id and /?tab=mis` | Not static KpiCard string IDs; href={metricHref(t.id)} / Open link. See WORKSPACE_TILE_AUDIT.md. Collision IDs keep catalog IDs. |
 
@@ -35,6 +35,14 @@ Semantic-gap nearest-IDs (e.g. screened → RSK-01) remain clickable; the gap is
 | `frontend/src/pages/Citizen.js` | cz-digital | Digital Completion | SRV-10 | yes |
 | `frontend/src/pages/Citizen.js` | cz-effort | Citizen Effort Index | CIT-06 | yes |
 | `frontend/src/pages/Citizen.js` | cz-csat | CSAT | CIT-03 | yes |
+| `frontend/src/pages/District 2.js` | — | — | workspace-id | yes |
+| `frontend/src/pages/District.js` | — | — | workspace-id | yes |
+| `frontend/src/pages/DistrictWorkspaces 2.js` | — | — | workspace-id | yes |
+| `frontend/src/pages/DistrictWorkspaces.js` | — | — | workspace-id | yes |
+| `frontend/src/pages/Division 2.js` | — | — | workspace-id | yes |
+| `frontend/src/pages/Division.js` | — | — | workspace-id | yes |
+| `frontend/src/pages/DivisionWorkspaces 2.js` | — | — | workspace-id | yes |
+| `frontend/src/pages/DivisionWorkspaces.js` | — | — | workspace-id | yes |
 | `frontend/src/pages/Executive.js` | — | — | workspace-id | yes |
 | `frontend/src/pages/ExecutiveWorkspaces.js` | — | — | workspace-id | yes |
 | `frontend/src/pages/ExecutiveWorkspaces.js` | — | — | workspace-id | yes |
@@ -66,7 +74,7 @@ Semantic-gap nearest-IDs (e.g. screened → RSK-01) remain clickable; the gap is
 | `frontend/src/pages/Refund.js` | rf-unpaid | Approved Unpaid | PEN-07 | yes |
 | `frontend/src/pages/Refund.js` | rf-breach | Breach Rate | PEN-10 | yes |
 | `frontend/src/pages/Refund.js` | rf-total | Case Register | PEN-07 | yes |
-| `frontend/src/pages/Risk.js` | rk-screened | Transactions Screened | RSK-01 | yes |
+| `frontend/src/pages/Risk.js` | rk-screened | Cases in mart | RSK-01 | yes |
 | `frontend/src/pages/Risk.js` | rk-highrisk | High-Risk Cases | RSK-04 | yes |
 | `frontend/src/pages/Risk.js` | rk-exposure | Reviewable Exposure | RSK-02 | yes |
 | `frontend/src/pages/Risk.js` | rk-precision | High-Risk Precision | RSK-05 | yes |
@@ -74,6 +82,10 @@ Semantic-gap nearest-IDs (e.g. screened → RSK-01) remain clickable; the gap is
 | `frontend/src/pages/Risk.js` | rk-fp | False-Positive Rate | RSK-08 | yes |
 | `frontend/src/pages/Risk.js` | rk-confirmed | Confirmed Cases | RSK-06 | yes |
 | `frontend/src/pages/Risk.js` | rk-queue | Review Queue | RSK-04 | yes |
+| `frontend/src/pages/Sro 2.js` | — | — | workspace-id | yes |
+| `frontend/src/pages/Sro.js` | — | — | workspace-id | yes |
+| `frontend/src/pages/SroWorkspaces 2.js` | — | — | workspace-id | yes |
+| `frontend/src/pages/SroWorkspaces.js` | — | — | workspace-id | yes |
 
 All scanned KpiCards are clickable.
 

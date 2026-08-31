@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import useFetch from "../lib/useFetch";
 import api from "../lib/api";
 import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, DataTable, ExportBtn, CHART } from "../components/kit";
+import InsightPack from "../components/InsightPack";
 import { fmtNum, fmtPct } from "../lib/api";
 import MaharashtraMap from "../components/MaharashtraMap";
 import { useMetricHref } from "../lib/metricLinks";
@@ -43,6 +44,8 @@ export default function Refund() {
         <KpiCard testid="rf-breach" label="Breach Rate" value={fmtPct(k.breach_rate)} sub="SLA breached" accent={CHART.red} href={metricHref("PEN-10")} />
         <KpiCard testid="rf-total" label="Case Register" value={fmtNum(cases?.length || 0)} sub="all statuses" accent={CHART.primary} href={metricHref("PEN-07")} />
       </div>
+
+      <InsightPack module="refund" data={data} extra={{ cases: cases || [] }} />
 
       <TabNav tabs={TABS} active={tab} onChange={setTab} testid="refund-tabs" />
 

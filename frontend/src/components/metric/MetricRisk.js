@@ -11,6 +11,8 @@ import Pareto from "@/components/viz/Pareto";
 import Histogram from "@/components/viz/Histogram";
 import ChartFrame from "@/components/viz/ChartFrame";
 import ScatterPlot from "@/components/viz/ScatterPlot";
+import NodeLink from "@/components/viz/NodeLink";
+import Timeline from "@/components/viz/Timeline";
 
 /** Score-band histogram from queue rows — uses band labels when present (masked/banded). */
 function scoreBandBuckets(rows) {
@@ -240,10 +242,24 @@ export function MetricRecovery({ enabled, data, loading, error, onRetry }) {
   );
 }
 
-export function MetricNetworkPanel({ enabled, data, loading, error, onRetry, onSelect }) {
+export function MetricNetworkPanel({ enabled, data, loading, error, onRetry, onSelect, onNetwork }) {
   const graph = data?.network_graph;
   const nodes = graph?.nodes || [];
   const edges = graph?.edges || [];
+  const linkNodes = nodes.map((n, i) => ({
+    id: String(n.id || n.name || `n-${i}`),
+    label: n.label || n.name || n.id,
+    name: n.label || n.name || n.id,
+    type: (n.type || "").toLowerCase(),
+    risk: n.risk || n.score || 1,
+    value: n.risk || n.score || 1,
+    network: graph?.network_id,
+  }));
+  const handleNode = (n) => {
+    if (!n) return;
+    if (onNetwork && (n.network || graph?.network_id)) onNetwork(n.network || graph.network_id);
+    if (onSelect && n.id) onSelect({ ...n, id: n.id });
+  };
   return (
     <MetricSection
       enabled={enabled}
@@ -257,10 +273,73 @@ export function MetricNetworkPanel({ enabled, data, loading, error, onRetry, onS
       emptyLabel="No network graph in scope"
     >
       {nodes.length ? (
-        <NetworkGraph nodes={nodes} edges={edges} onSelect={onSelect} />
+        <div className="grid lg:grid-cols-2 gap-4">
+          <NetworkGraph nodes={nodes} edges={edges} onSelect={onSelect} />
+          <NodeLink
+            framed={false}
+            testid="metric-network-nodelink"
+            ariaLabel="Network node link"
+            layout="ring"
+            rows={linkNodes}
+            edges={edges.map((e) => ({ source: String(e.source), target: String(e.target) }))}
+            onSelect={handleNode}
+            table={{
+              columns: [
+                { key: "id", label: "ID" },
+                { key: "label", label: "Entity" },
+                { key: "type", label: "Type" },
+              ],
+              rows: linkNodes,
+              rowKey: "id",
+              onRow: handleNode,
+            }}
+          />
+        </div>
       ) : (
         <MetricEmptyState label="Open a network lead to view the graph." />
       )}
+    </MetricSection>
+  );
+}
+
+export function MetricNwTimeline({ enabled, data, loading, error, onRetry, onStatus }) {
+  const rows = data?.investigation_timeline || [];
+  return (
+    <MetricSection
+      enabled={enabled}
+      title="Investigation timeline"
+      subtitle="investigationStatus from network leads — filter via status click"
+      testid="metric-nw-timeline"
+      loading={loading}
+      error={error}
+      onRetry={onRetry}
+      empty={!loading && !error && rows.length === 0}
+    >
+      <Timeline
+        framed={false}
+        testid="metric-nw-timeline-chart"
+        ariaLabel="Network investigation status timeline"
+        rows={rows}
+        dateKey="date"
+        nameKey="name"
+        onSelect={(r) => {
+          const st = r?.status || r?.event;
+          if (st && onStatus) onStatus(st);
+        }}
+        table={{
+          columns: [
+            { key: "date", label: "When" },
+            { key: "name", label: "Network" },
+            { key: "status", label: "Status" },
+            { key: "value", label: "Score" },
+          ],
+          rows: rows.map((r, i) => ({ ...r, id: r.name || i })),
+          rowKey: "id",
+          onRow: (r) => {
+            if (r?.status && onStatus) onStatus(r.status);
+          },
+        }}
+      />
     </MetricSection>
   );
 }
@@ -403,6 +482,7 @@ export function MetricNetworkIntel({ enabled, data, loading, error, onRetry, onS
             rows={exposure}
             nameKey="driver"
             valueKey="impact"
+            referencePct={80}
             table={{
               columns: [
                 { key: "driver", label: "Network" },

@@ -4,6 +4,7 @@ import { Loader2, ArrowUpRight, ArrowDownRight, Download, MoreHorizontal, ScanSe
 import api, { downloadExport } from "../lib/api";
 import { formatApiError, metricIdFromHref } from "../lib/metricQuery";
 import { useDrillOptional } from "../lib/drillContext";
+import SparkCell from "@/components/viz/SparkCell";
 
 export const CHART = {
   grid: "var(--chart-grid)",
@@ -103,7 +104,7 @@ export function Panel({ title, subtitle, actions, children, className = "", test
   );
 }
 
-export function KpiCard({ label, value, sub, trend, accent = "var(--primary)", testid, meta, onExplain, onTrace, selected, href, metricId }) {
+export function KpiCard({ label, value, sub, trend, accent = "var(--primary)", testid, meta, onExplain, onTrace, selected, href, metricId, spark }) {
   const navigate = useNavigate();
   const drill = useDrillOptional();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -112,9 +113,14 @@ export function KpiCard({ label, value, sub, trend, accent = "var(--primary)", t
   const matched = meta?.certify_match === true;
   const id = metricId || metricIdFromHref(href);
   const interactive = Boolean(onExplain || onTrace || href);
+  const sparkRows = Array.isArray(spark) ? spark.filter((p) => p && p.value != null).slice(-12) : [];
 
   const openPage = () => {
     if (href) navigate(href);
+  };
+  const openNewTab = () => {
+    if (!href) return;
+    window.open(href, "_blank", "noopener,noreferrer");
   };
   const inspect = () => {
     if (onExplain) onExplain();
@@ -203,6 +209,7 @@ export function KpiCard({ label, value, sub, trend, accent = "var(--primary)", t
                 >
                   <button type="button" role="menuitem" className="w-full text-left text-xs px-2 py-1.5 hover:bg-[var(--surface)]" onClick={() => { setMenuOpen(false); inspect(); }}>Explain</button>
                   <button type="button" role="menuitem" className="w-full text-left text-xs px-2 py-1.5 hover:bg-[var(--surface)]" onClick={() => { setMenuOpen(false); openPage(); }}>Compare</button>
+                  <button type="button" role="menuitem" className="w-full text-left text-xs px-2 py-1.5 hover:bg-[var(--surface)]" data-testid={testid ? `${testid}-open-tab` : "kpi-open-tab"} onClick={() => { setMenuOpen(false); openNewTab(); }}>Open in new tab</button>
                   <button type="button" role="menuitem" className="w-full text-left text-xs px-2 py-1.5 hover:bg-[var(--surface)]" onClick={() => { setMenuOpen(false); exportCsv(); }}>Export</button>
                   <button type="button" role="menuitem" className="w-full text-left text-xs px-2 py-1.5 hover:bg-[var(--surface)]" data-testid={testid ? `${testid}-set-alert` : "kpi-set-alert"} onClick={() => { stop({ stopPropagation() {} }); setAlert(); }}>Set Alert</button>
                   <button type="button" role="menuitem" className="w-full text-left text-xs px-2 py-1.5 hover:bg-[var(--surface)]" data-testid={testid ? `${testid}-add-report` : "kpi-add-report"} onClick={() => { stop({ stopPropagation() {} }); addToReport(); }}>Add to Report</button>
@@ -215,6 +222,17 @@ export function KpiCard({ label, value, sub, trend, accent = "var(--primary)", t
         </span>
       </div>
       <div className="font-mono text-2xl md:text-[26px] font-bold mt-2 text-[var(--text)] leading-none">{value}</div>
+      {sparkRows.length > 0 && (
+        <div className="mt-2" data-testid={testid ? `${testid}-spark` : "kpi-spark"} onClick={stop} onKeyDown={stop}>
+          <SparkCell
+            framed={false}
+            height={28}
+            rows={sparkRows}
+            testid={testid ? `${testid}-spark-chart` : "kpi-spark-chart"}
+            ariaLabel={`${label} sparkline`}
+          />
+        </div>
+      )}
       {meta?.collision_status && (
         <div
           className="text-[10px] text-[var(--text-3)] mt-1"

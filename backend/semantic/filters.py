@@ -116,7 +116,7 @@ FAMILY_FILTERS: dict[str, dict] = {
 
 METRIC_FILTER_OVERRIDES: dict[str, dict] = {
     "REV-06": {
-        "supported": ["fy", "month", "division", "district", "sro", "article", "landType", "channel"],
+        "supported": ["fy", "month", "division", "district", "sro", "article", "landType", "channel", "urbanRural"],
         "default": ["fy", "district"],
         "required": ["fy"],
     },
@@ -136,7 +136,7 @@ METRIC_FILTER_OVERRIDES: dict[str, dict] = {
         "required": ["fy"],
     },
     "CIT-03": {
-        "supported": ["fy", "district", "urbanRural", "journeyStage"],
+        "supported": ["fy", "district", "urbanRural", "channel", "journeyStage"],
         "default": ["fy"],
         "required": ["fy"],
     },

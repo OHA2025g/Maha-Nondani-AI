@@ -16,8 +16,11 @@ describe("Funnel", () => {
     expect(screen.getByText("Alpha")).toBeInTheDocument();
   });
 
-  test("folds more than 6 series to Other", () => {
-    render(<Funnel rows={manySeries(8)} framed={false} testid="fn" />);
-    expect(screen.getByText("Other")).toBeInTheDocument();
+  test("caps stages by order without inventing Other", () => {
+    render(<Funnel rows={manySeries(10)} framed={false} testid="fn" maxCategories={6} />);
+    expect(screen.queryByText("Other")).not.toBeInTheDocument();
+    expect(screen.getByTestId("fn-stage-0")).toBeInTheDocument();
+    expect(screen.getByTestId("fn-stage-5")).toBeInTheDocument();
+    expect(screen.queryByTestId("fn-stage-6")).not.toBeInTheDocument();
   });
 });

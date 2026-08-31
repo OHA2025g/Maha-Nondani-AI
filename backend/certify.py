@@ -452,6 +452,25 @@ async def get_workspace(
     sk = scope_key(scope)
     expected = (load_control_totals().get("scopes") or {}).get(sk) or {}
     tiles = []
+    spark = []
+    try:
+        series_doc = await db.revenue_series.find_one({"id": "statewide"}, {"_id": 0}) or {}
+        points = []
+        for p in (series_doc.get("series") or []):
+            val = p.get("actual")
+            if val is None:
+                val = p.get("revenue")
+            if val is None and p.get("type") != "forecast":
+                val = p.get("value")
+            if val is None:
+                continue
+            points.append({
+                "name": p.get("period") or p.get("name"),
+                "value": val,
+            })
+        spark = points[-12:]
+    except Exception:
+        spark = []
     for kid in ws["kpis"]:
         meta = metric_meta(kid)
         val = snap.get(kid)
@@ -459,11 +478,15 @@ async def get_workspace(
         cert_ok = False
         if val is not None and exp is not None:
             cert_ok = abs(val - exp) / abs(exp) <= TOLERANCE if exp else abs(val) < 1e-6
-        tiles.append({
+        tile = {
             "id": kid,
             "value": val,
             "meta": {**meta, "certify_match": cert_ok, "control_expected": exp, **collision_tile_meta(kid)},
-        })
+        }
+        # In-hero spark analogue for families that declare *.spark — omit when empty (no fake zeros)
+        if spark and kid.split("-")[0] in ("REV", "REG", "RSK", "NW", "PEN", "CIT", "SRV", "CAP"):
+            tile["spark"] = spark
+        tiles.append(tile)
     await log_event(actor=user, action="view", resource="workspace", resource_id=str(workspace_id))
     # workspace-specific extras
     extras = await _workspace_extras(workspace_id, scope)

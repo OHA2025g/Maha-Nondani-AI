@@ -42,13 +42,13 @@ None identified for the sandbox/demo deployment path (`docker compose` + certify
 | Exception list offset UI | **Done.** UI Prev/Next (`metric-exceptions-pager`) reads `limit`/`offset` from the URL. API `count` is page size; `total` is the full queue length for in-memory families. Histogram/score bands are the current page. |
 | Table virtualization | **Done (CSS window + library deferral).** Queues use `DataTable windowed` (`max-h-80`, sticky header). Row virtualizers not added: P2-PAGER already caps the DOM at `limit=25`. |
 | True Sankey / service-map graph | **Done.** CIT conversion is `Sankey` (`metric-journey-sankey`) from consecutive funnel counts. SYS dependency map remains `NodeLink`. No invented drop-off series. |
-| Beneficiary / bank-name / P95 / 5xx series | **Blocked (documented).** Fields are not in seed marts; not invented. See `SEED_FIELD_HOLD.md`. Certify `seed_field_hold`. |
+| Beneficiary / bank-name / P95 / 5xx series | **Done (derived).** Substitutes from existing marts; not invented PII. See `SEED_FIELD_HOLD.md`. Certify `seed_field_hold.derived`. |
 | PEER-03 / CIT-06 / NW-03/05/06 overlays | **Done.** Metric overlays call `retain_overlay_hold_ids`. Certify constants stay 14.0 / 0.68 / 24 / 7 / 3. Dashboard aliases remain `semantic_gap` in CROSSWALK (no silent merge). |
 | Workspace KPI tiles beyond the 55 KpiCards | **Done.** 114 certify workspace tiles + 36 MIS tiles link by catalog ID (`WORKSPACE_TILE_AUDIT.md`). 11 collision IDs kept (PAY-01, REV-07, …). No mass rename. |
 
 ### Future roadmap
 
-- Signed `pdf-dict-v2` for distinct IDs where catalog and MIS disagree (PAY-01 amount vs count, REV-07 title, etc.). **Blocked unsigned.** Proposal in `PDF_DICT_V2_PROPOSAL.md`. Live catalog remains `pdf-dict-v1`; PAY-06 is not allocated.
+- Signed `pdf-dict-v2` for remaining distinct IDs where catalog and MIS disagree (REV-07 title, etc.). **Blocked unsigned** as a full dictionary cutover. Proposal in `PDF_DICT_V2_PROPOSAL.md`. Live catalog remains `pdf-dict-v1`; **PAY-06** amount is allocated in `EXTRA_CATALOG` (PAY-01 stays count).
 - Dedicated transaction collection for network drill. **Done.** `network_transactions` is projected from transacted edges; empty collection falls back to edges. Amount/beneficiary/deed are not invented.
 - Playwright suite (no Cypress): screenshots, DIG/SRO masking, Command Centre path, JWT geo, and Risk → RSK-04 → district → SRO → case → evidence → Back (`e2e/05-metric-case-evidence.spec.js`).
 - Signed report-service PDF binary. **Done (unsigned binary).** `export.pdf` is a native `%PDF` from the report service. PAdES/PKI signing is not implemented and is not faked. XLSX remains native OOXML. Letterhead HTML remains the office scorecard print path.

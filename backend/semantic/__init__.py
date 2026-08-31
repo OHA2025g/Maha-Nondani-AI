@@ -23,16 +23,21 @@ def attach_semantic(rec: dict) -> dict:
         rec["primary_visual"] = rec["visuals"][0]["visual_type"]
         rec["secondary_visuals"] = [v["visual_type"] for v in rec["visuals"][1:3]]
     rec["relation_edges"] = edges_for(mid)
-    related = related_ids(mid)
-    if related:
-        rec["related_metrics"] = related
+    edge_related = related_ids(mid)
+    defaults = list(rec.get("related_metrics") or [])
+    merged = []
+    for rid in list(edge_related) + defaults:
+        if rid and rid not in merged and rid != mid:
+            merged.append(rid)
+    if merged:
+        rec["related_metrics"] = merged
         rec["driver_metrics"] = [
             e["from"] for e in rec["relation_edges"]
             if e["type"] == "driver_of" and e["to"] == mid
         ][:5]
         rec["dependent_metrics"] = [
             e["to"] for e in rec["relation_edges"]
-            if e["type"] in ("driver_of", "parent_of") and e["from"] == mid
+            if e["type"] in ("driver_of", "parent_of", "child_of") and e["from"] == mid
         ][:5]
     rec["format_token"] = token_for(rec.get("unit"))
     return rec

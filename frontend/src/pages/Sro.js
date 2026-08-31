@@ -5,9 +5,10 @@ import api, { fmtCr, fmtNum, fmtPct, downloadExport } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useDrill } from "../lib/drillContext";
 import { OVERVIEW_KPI_METRICS, ACTION_METRIC } from "../lib/drillLinks";
-import { metricHref } from "../lib/metricLinks";
+import { useMetricHref } from "../lib/metricLinks";
 import { IGR_DISTRICTS, IGR_DISTRICT_DIVISION, IGR_DIVISION_DISTRICTS, defaultSroOffice, matchSroOffice, districtCommandPath } from "../lib/modules";
 import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, CHART } from "../components/kit";
+import InsightPack from "../components/InsightPack";
 import MaharashtraMap from "../components/MaharashtraMap";
 import { AlertTriangle, Download } from "lucide-react";
 import TrendChart from "@/components/viz/TrendChart";
@@ -21,6 +22,7 @@ const TABS = [
 export default function Sro() {
   const { user, previewDistrict, previewOffice, setPreviewDistrict, setPreviewOffice } = useAuth();
   const drill = useDrill();
+  const toMetric = useMetricHref();
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState("overview");
   const [assigning, setAssigning] = useState(null);
@@ -108,14 +110,7 @@ export default function Sro() {
   const officeLabel = mine?.name || officeName;
   const districtOffices = (Array.isArray(sroRows) ? sroRows : []).filter((s) => s.district === district);
 
-  const hrefFor = (id) => metricHref(id, {
-    fy,
-    geoLevel: "sro",
-    geoKey: code || officeName,
-    division,
-    district,
-    sro: code,
-  });
+  const hrefFor = (id) => toMetric(id, { fy, division, district, sro: code });
 
   const assignAction = async (a, i) => {
     setAssigning(i);
@@ -234,6 +229,8 @@ export default function Sro() {
           />
         ))}
       </div>
+
+      <InsightPack module="executive" data={data} grain={officeLabel} />
 
       {runRate && (
         <div className="panel p-4 mb-4 text-sm text-[var(--text-2)] flex flex-wrap gap-4" data-testid="run-rate">

@@ -72,7 +72,7 @@ FAMILY_VISUALS: dict[str, list[dict]] = {
         {"visual_id": "rsk.histogram", "visual_type": "histogram", "purpose": "score bands", "query": "/api/metrics/{id}/distribution", "x": "bucket", "y": "count", "series": None, "drill_action": None, "comparison_mode": None},
         {"visual_id": "rsk.waterfall", "visual_type": "waterfall", "purpose": "potential exposure by indicator", "query": "/api/metrics/{id}/drivers", "x": "step", "y": "value", "series": None, "drill_action": None, "comparison_mode": None},
         {"visual_id": "rsk.funnel", "visual_type": "funnel", "purpose": "alert → review → confirmation", "query": "/api/metrics/{id}/drivers", "x": "stage", "y": "count", "series": None, "drill_action": None, "comparison_mode": None},
-        {"visual_id": "rsk.heatmap", "visual_type": "heatmap", "purpose": "district × reason", "query": "/api/metrics/{id}/drivers", "x": "article", "y": "district", "series": None, "drill_action": "set_riskReason", "comparison_mode": None},
+        {"visual_id": "rsk.heatmap", "visual_type": "heatmap", "purpose": "district × reason", "query": "/api/metrics/{id}/drivers", "x": "riskReason", "y": "district", "series": None, "drill_action": "set_riskReason", "comparison_mode": None},
         {"visual_id": "rsk.pareto", "visual_type": "pareto", "purpose": "reason mix", "query": "/api/metrics/{id}/drivers", "x": "driver", "y": "impact", "series": None, "drill_action": "set_riskReason", "comparison_mode": None},
         {"visual_id": "rsk.exceptions", "visual_type": "table", "purpose": "officer review queue", "query": "/api/metrics/{id}/exceptions", "x": "id", "y": None, "series": None, "drill_action": "open_case", "comparison_mode": None},
         {"visual_id": "rsk.evidence", "visual_type": "table", "purpose": "explainability / case evidence / comparables", "query": "/api/metrics/{id}/evidence", "x": "id", "y": None, "series": None, "drill_action": "open_case", "comparison_mode": None},
@@ -83,7 +83,7 @@ FAMILY_VISUALS: dict[str, list[dict]] = {
         {"visual_id": "nw.trend", "visual_type": "line", "purpose": "leads in scope", "query": "/api/metrics/{id}/series", "x": "period", "y": "value", "series": ["value"], "drill_action": None, "comparison_mode": None},
         {"visual_id": "nw.geo", "visual_type": "choropleth", "purpose": "network risk map", "query": "/api/metrics/{id}/geo", "x": "district", "y": "value", "series": None, "drill_action": "set_district", "comparison_mode": None},
         {"visual_id": "nw.breakdown", "visual_type": "table", "purpose": "district / network / entity / relationship / transaction", "query": "/api/metrics/{id}/breakdown", "x": "name", "y": "value", "series": None, "drill_action": "next_drill_level", "comparison_mode": None},
-        {"visual_id": "nw.heatmap", "visual_type": "heatmap", "purpose": "district × severity", "query": "/api/metrics/{id}/drivers", "x": "article", "y": "district", "series": None, "drill_action": "set_district", "comparison_mode": None},
+        {"visual_id": "nw.heatmap", "visual_type": "heatmap", "purpose": "district × severity", "query": "/api/metrics/{id}/drivers", "x": "severity", "y": "district", "series": None, "drill_action": "set_district", "comparison_mode": None},
         {"visual_id": "nw.pareto", "visual_type": "pareto", "purpose": "network exposure / driver composition", "query": "/api/metrics/{id}/drivers", "x": "driver", "y": "impact", "series": None, "drill_action": None, "comparison_mode": None},
         {"visual_id": "nw.histogram", "visual_type": "histogram", "purpose": "network score bands", "query": "/api/metrics/{id}/distribution", "x": "bucket", "y": "count", "series": None, "drill_action": None, "comparison_mode": None},
         {"visual_id": "nw.graph", "visual_type": "node_link", "purpose": "entity graph", "query": "/api/metrics/{id}/drivers", "x": None, "y": None, "series": None, "drill_action": "select_entity", "comparison_mode": None},
@@ -97,7 +97,7 @@ FAMILY_VISUALS: dict[str, list[dict]] = {
         {"visual_id": "pen.geo", "visual_type": "choropleth", "purpose": "district/SRO pendency map", "query": "/api/metrics/{id}/geo", "x": "district", "y": "value", "series": None, "drill_action": "set_district", "comparison_mode": None},
         {"visual_id": "pen.breakdown", "visual_type": "table", "purpose": "division / district / SRO / age / case", "query": "/api/metrics/{id}/breakdown", "x": "name", "y": "value", "series": None, "drill_action": "next_drill_level", "comparison_mode": None},
         {"visual_id": "pen.ageing", "visual_type": "histogram", "purpose": "age-bucket backlog histogram", "query": "/api/metrics/{id}/drivers", "x": "bucket", "y": "count", "series": None, "drill_action": "set_ageBucket", "comparison_mode": None},
-        {"visual_id": "pen.heatmap", "visual_type": "heatmap", "purpose": "district × age bucket", "query": "/api/metrics/{id}/drivers", "x": "article", "y": "district", "series": None, "drill_action": "set_ageBucket", "comparison_mode": None},
+        {"visual_id": "pen.heatmap", "visual_type": "heatmap", "purpose": "district × age bucket", "query": "/api/metrics/{id}/drivers", "x": "ageBucket", "y": "district", "series": None, "drill_action": "set_ageBucket", "comparison_mode": None},
         {"visual_id": "pen.funnel", "visual_type": "funnel", "purpose": "stage bottleneck", "query": "/api/metrics/{id}/drivers", "x": "stage", "y": "count", "series": None, "drill_action": None, "comparison_mode": None},
         {"visual_id": "pen.waterfall", "visual_type": "waterfall", "purpose": "stage-duration components", "query": "/api/metrics/{id}/drivers", "x": "step", "y": "value", "series": None, "drill_action": None, "comparison_mode": None},
         {"visual_id": "pen.distribution", "visual_type": "histogram", "purpose": "age / wait spread", "query": "/api/metrics/{id}/distribution", "x": "bucket", "y": "count", "series": None, "drill_action": None, "comparison_mode": None},
@@ -195,6 +195,7 @@ FAMILY_VISUALS: dict[str, list[dict]] = {
     "SRO": [
         {"visual_id": "sro.hero", "visual_type": "kpi", "purpose": "office rank", "query": "/api/metrics/{id}/summary", "x": None, "y": "current_value", "series": None, "drill_action": "open_metric", "comparison_mode": None},
         {"visual_id": "sro.table", "visual_type": "table", "purpose": "top/bottom offices", "query": "/api/executive/mis", "x": "sro", "y": "value", "series": None, "drill_action": "set_sro", "comparison_mode": None},
+        {"visual_id": "sro.boxplot", "visual_type": "range_bar", "purpose": "office wait / utilisation RangeBar (reuses CAP/SRV drivers)", "query": "/api/metrics/{id}/drivers", "x": "name", "y": "p50", "series": None, "drill_action": "set_sro", "comparison_mode": "peer"},
     ],
 }
 

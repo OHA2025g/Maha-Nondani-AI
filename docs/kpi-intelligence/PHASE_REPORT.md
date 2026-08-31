@@ -2,12 +2,12 @@
 
 ## Phase 10 of 10 — Closeout
 
-**Date:** 2026-08-18  
-**Result:** Production-hardening on the generic page: clickability audit (55/55), URL state tests, scoped narrative vs official calculation, advisory recommended actions, CSV export metadata, exception `limit=25`, lineage on all families, DEVELOPER_GUIDE + FINAL_GAP_ANALYSIS. Dictionary remains `pdf-dict-v1`. No per-KPI React pages.
+**Date:** 2026-08-20  
+**Result:** Production-hardening on the generic page plus drill/visual P10 closeout. Clickability audit (55/55), URL state, scoped narrative, advisory actions, CSV/XLSX/native PDF export, exception pager, lineage, DEVELOPER_GUIDE + FINAL_GAP_ANALYSIS. Drill/visual: map/heatmap → URL (Playwright), keyboard map, PDF chart table mode, workspace tile sparks, Achievement × YoY scatter, DQA field×district heatmap, NW-02↔RSK-04, SRO RangeBar. Live catalog remains `pdf-dict-v1`; PAY-06 allocated in EXTRA_CATALOG only. No per-KPI React pages.
 
 ### Hardening notes
 
-- PDF/Excel not shipped (P1). Live DIG/SRO browser matrix is P1.
+- PDF/Excel shipped (`export.xlsx` + native `%PDF`; PAdES when cert provisioned). Live DIG/SRO browser matrix covered by `e2e/04-rbac-jwt.spec.js`.
 - Copilot live model remains `/api/copilot/chat` when keyed; metric narrative is the scoped fallback.
 - Existing domain dashboards were not rewritten.
 

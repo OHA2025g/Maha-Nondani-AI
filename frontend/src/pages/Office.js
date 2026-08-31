@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import api from "../lib/api";
 import useFetch from "../lib/useFetch";
 import { PageHeader, Panel, KpiCard, Loader, LoadError, TabNav, DataTable, ExportBtn, CHART } from "../components/kit";
+import InsightPack from "../components/InsightPack";
 import { fmtNum, fmtPct } from "../lib/api";
 import MaharashtraMap from "../components/MaharashtraMap";
 import { ArrowRight } from "lucide-react";
@@ -56,6 +57,8 @@ export default function Office() {
         <KpiCard testid="of-overloaded" label="Overloaded Offices" value={fmtNum(k.overloaded_offices)} sub=">100% utilisation" accent={CHART.red} href={metricHref("CAP-06")} />
         <KpiCard testid="of-noshow" label="No-Show Rate" value={fmtPct(k.no_show_rate)} sub="appointments" trend={-1.2} href={metricHref("SRV-07")} />
       </div>
+
+      <InsightPack module="office" data={data} />
 
       <TabNav tabs={TABS} active={tab} onChange={setTab} testid="office-tabs" />
 

@@ -176,3 +176,33 @@ Empty state: show `MetricEmptyState`; do not invent zeros.
 
 Machine-readable: `backend/config/kpi_semantic.json` → `metrics.*.visuals`.
 Page chrome (hero/status/related/narrative) remains in `page_modules`.
+
+## Living visual_id → component checklist (P8 #100)
+
+Keep this table in sync with `backend/semantic/visuals.py` → `VISUAL_TYPES` and `frontend/src/components/metric/MetricVisual.js` → `REGISTERED_VISUAL_TYPES`.
+
+| visual_type | Frontend component | Path | Panel / deep-dive |
+|-------------|-------------------|------|-------------------|
+| kpi | KpiCard | `kit.js` | hero |
+| area / line / bar | MetricChart | `MetricVisual.js` | trend / breakdown |
+| choropleth | MaharashtraMap | `MaharashtraMap.js` | geography |
+| table | DataTable | `kit.js` | breakdown / evidence / exceptions |
+| funnel | Funnel | `viz/Funnel.jsx` | funnel |
+| pareto | Pareto | `viz/Pareto.jsx` | drivers |
+| scatter | MetricAsrScatter | `MetricExperience.js` | drivers |
+| histogram | Histogram | `viz/Histogram.jsx` | distribution |
+| waterfall | Waterfall | `viz/Waterfall.jsx` | waterfall |
+| stacked | StackedBar | `viz/StackedBar.jsx` | mix |
+| heatmap / matrix_heatmap | MatrixHeatmap | `viz/MatrixHeatmap.jsx` | heatmap |
+| sparkline | SparkCell | `viz/SparkCell.jsx` | sparkline (hero) |
+| treemap | Treemap | `viz/Treemap.jsx` | mix |
+| boxplot / range_bar | RangeBar | `viz/RangeBar.jsx` | boxplot |
+| ranked_bar | RankedBar | `viz/RankedBar.jsx` | drivers |
+| bullet | Bullet | `viz/Bullet.jsx` | boxplot / target |
+| donut | Donut | `viz/Donut.jsx` | mix (CIT languages = annotation only) |
+| node_link / network | NodeLink | `viz/NodeLink.jsx` | network (SYS) |
+| timeline | Timeline | `viz/Timeline.jsx` | timeline |
+| diverging_bar | DivergingBar | `viz/DivergingBar.jsx` | drivers |
+| sankey | Sankey | `viz/Sankey.jsx` | funnel (CIT journey) |
+
+**Gap rule:** unknown `visual_type` must not invent a chart — `panelForVisualType` / `visualToChartType` return null; deep-dives stay gated by registered types only.

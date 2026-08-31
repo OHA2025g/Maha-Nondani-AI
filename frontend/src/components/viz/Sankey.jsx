@@ -70,12 +70,16 @@ export default function Sankey({
       const t1 = Math.max(4, (lnk.value / Math.max(b.value, 1)) * b.h);
       const y0 = a.y + (a.h - t0) / 2;
       const y1 = b.y + (b.h - t1) / 2;
+      const conversion = lnk.conversion != null
+        ? lnk.conversion
+        : (a.value > 0 ? (b.value / a.value) * 100 : 0);
       return {
         i,
         d: ribbonPath(a.x + a.w, y0, b.x, y1, t0, t1),
         value: lnk.value,
         from: a.name,
         to: b.name,
+        conversion,
       };
     }).filter(Boolean);
     return { layout: { pos, ribbons, maxV }, W, H };
@@ -102,9 +106,11 @@ export default function Sankey({
               d={r.d}
               fill="var(--viz-cat-3)"
               fillOpacity="0.28"
+              style={{ cursor: onSelect ? "pointer" : "default" }}
+              onClick={() => onSelect && onSelect({ from: r.from, to: r.to, stage: r.from, name: r.from })}
               data-testid={`${testid}-link-${r.i}`}
             >
-              <title>{`${r.from} → ${r.to}: ${r.value}`}</title>
+              <title>{`${r.from} → ${r.to}: ${r.value} · ${Number(r.conversion || 0).toFixed(1)}% conversion`}</title>
             </path>
           ))}
           {layout.pos.map((n, i) => (

@@ -90,6 +90,7 @@ export default function StackedBar({
               stackId="a"
               fill={fillFor(k)}
               maxBarSize={42}
+              isAnimationActive={false}
               onClick={(d) => onSelect && onSelect(d)}
             >
               {data.map((r, i) => (

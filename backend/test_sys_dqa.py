@@ -34,6 +34,20 @@ def test_dqa07_only_from_facts():
     assert out == {"DQA-07": 8.2}
 
 
+def test_quality_heatmap_is_field_by_district():
+    from sys_dqa import quality_heatmap
+    docs = [
+        {"district": "Pune", "missing_fields": ["party_name", "article"]},
+        {"district": "Pune", "missing_fields": ["party_name"]},
+        {"district": "Nagpur", "missing_fields": ["consideration"]},
+    ]
+    districts = [{"name": "Pune"}, {"name": "Nagpur"}]
+    rows = quality_heatmap(districts, docs)
+    assert any(r["district"] == "Pune" and r["article"] == "party_name" and r["value"] == 2 for r in rows)
+    assert any(r["district"] == "Nagpur" and r["qualityDimension"] == "consideration" for r in rows)
+    assert not any(r.get("article") == "Missing fields" for r in rows)
+
+
 def test_lineage_chain_order():
     chain = lineage_chain({"id": "DQA-01", "formula": "x", "source_datasets": ["facts"], "source_systems": ["i-SARITA"]}, [], "abc")
     steps = [c["step"] for c in chain]

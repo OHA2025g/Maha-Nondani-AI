@@ -3,7 +3,7 @@ import { MetricSection } from "./MetricStates";
 import NodeLink from "@/components/viz/NodeLink";
 import StackedBar from "@/components/viz/StackedBar";
 
-export function MetricPlatform({ enabled, data, loading, error, onRetry }) {
+export function MetricPlatform({ enabled, data, loading, error, onRetry, onQualityField, onSystem }) {
   const connectors = data?.connectors || [];
   const deps = data?.drivers || [];
 
@@ -50,6 +50,11 @@ export function MetricPlatform({ enabled, data, loading, error, onRetry }) {
             ariaLabel="Platform dependency map"
             rows={depNodes}
             chain={depNodes.map((n) => ({ step: n.label, value: n.value }))}
+            onSelect={(n) => {
+              if (!n) return;
+              if (data?.kind === "quality" && onQualityField) onQualityField(n.id || n.name || n.label);
+              else if (onSystem) onSystem(n.id || n.name || n.label);
+            }}
             table={{
               columns: [
                 { key: "driver", label: "System" },
@@ -58,6 +63,10 @@ export function MetricPlatform({ enabled, data, loading, error, onRetry }) {
               ],
               rows: deps.map((r, i) => ({ ...r, id: r.driver || i })),
               rowKey: "id",
+              onRow: (r) => {
+                if (data?.kind === "quality" && onQualityField) onQualityField(r.driver);
+                else if (onSystem) onSystem(r.driver || r.id);
+              },
             }}
           />
         </div>

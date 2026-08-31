@@ -33,7 +33,32 @@ export const METRIC_RELATED_TAB = {
 
 export const ACTION_METRIC = {
   "Revenue Gap": "REV-08",
+  "REV-08": "REV-08",
+  "REV-06": "REV-06",
+  "REV-09": "REV-09",
+  "REV-10": "REV-10",
+  "PEN-01": "PEN-01",
+  "PEN-07": "PEN-07",
+  "PEN-08": "PEN-08",
+  "RSK-03": "RSK-03",
+  "RSK-04": "RSK-04",
+  "SRV-03": "SRV-03",
+  "SRV-04": "SRV-04",
+  "CAP-02": "CAP-02",
+  "CAP-06": "CAP-06",
+  "NW-02": "NW-02",
+  "CIT-05": "CIT-05",
+  "ZONE-02": "ZONE-02",
 };
+
+/** Map legacy action labels / free text to a catalog metric id. */
+export function resolveActionMetric(raw, fallback = "REV-08") {
+  if (!raw) return fallback;
+  const key = String(raw).trim();
+  if (ACTION_METRIC[key]) return ACTION_METRIC[key];
+  if (/^[A-Z]{2,5}-\d{2}$/.test(key)) return key;
+  return fallback;
+}
 
 export function relatedTab(metricId) {
   if (!metricId) return "overview";

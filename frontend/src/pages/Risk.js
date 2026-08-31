@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import useFetch from "../lib/useFetch";
 import api from "../lib/api";
 import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, DataTable, ExportBtn, CHART } from "../components/kit";
+import InsightPack from "../components/InsightPack";
 import { fmtNum, fmtPct } from "../lib/api";
 import MaharashtraMap from "../components/MaharashtraMap";
 import { useMetricHref } from "../lib/metricLinks";
@@ -40,7 +41,7 @@ export default function Risk() {
         actions={<ExportBtn />} />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
-        <KpiCard testid="rk-screened" label="Transactions Screened" value={fmtNum(k.screened)} sub="this cycle" accent={CHART.primary} href={metricHref("RSK-01")} />
+        <KpiCard testid="rk-screened" label="Cases in mart" value={fmtNum(k.screened)} sub="live risk_cases (not screened volume)" accent={CHART.primary} href={metricHref("RSK-01")} />
         <KpiCard testid="rk-highrisk" label="High-Risk Cases" value={fmtNum(k.high_risk_cases)} sub="score ≥ 80" trend={8.2} accent={CHART.red} href={metricHref("RSK-04")} />
         <KpiCard testid="rk-exposure" label="Reviewable Exposure" value={"₹" + k.reviewable_exposure_cr + " Cr"} sub="indicative" accent={CHART.gold} href={metricHref("RSK-02")} />
         <KpiCard testid="rk-precision" label="High-Risk Precision" value={fmtPct(k.high_risk_precision)} sub="model quality" trend={2.1} accent={CHART.green} href={metricHref("RSK-05")} />
@@ -49,6 +50,8 @@ export default function Risk() {
         <KpiCard testid="rk-confirmed" label="Confirmed Cases" value={fmtNum(k.confirmed_cases)} sub="leakage verified" accent={CHART.red} href={metricHref("RSK-06")} />
         <KpiCard testid="rk-queue" label="Review Queue" value={fmtNum(cases?.length || 0)} sub="pending officers" accent={CHART.primary} href={metricHref("RSK-04")} />
       </div>
+
+      <InsightPack module="risk" data={data} extra={{ cases: cases || [] }} />
 
       <TabNav tabs={TABS} active={tab} onChange={setTab} testid="risk-tabs" />
 
@@ -97,7 +100,7 @@ export default function Risk() {
             valueKey="count"
             height={300}
           />
-          <Panel testid="risk-funnel" className="lg:col-span-2" title="Risk Prioritisation Funnel" subtitle="From screening to confirmed leakage">
+          <Panel testid="risk-funnel" className="lg:col-span-2" title="Risk Prioritisation Funnel" subtitle="Alert → review → confirmation from risk_cases mart only (no screened constant)">
             <FunnelBars data={data.funnel} />
           </Panel>
         </div>

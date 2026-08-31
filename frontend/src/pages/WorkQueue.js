@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import useFetch from "../lib/useFetch";
 import api from "../lib/api";
 import { PageHeader, Panel, Loader, LoadError, Badge, DataTable, ExportBtn, TabNav } from "../components/kit";
+import InsightPack from "../components/InsightPack";
 import { useAuth } from "../context/AuthContext";
 import RankedBar from "@/components/viz/RankedBar";
 import StackedBar from "@/components/viz/StackedBar";
@@ -70,6 +71,7 @@ export default function WorkQueue() {
       <PageHeader testid="work-header" title="My Work & Case Queue"
         subtitle="Maker-checker, bulk actions, SLA analytics and auto-routing."
         actions={<ExportBtn module="executive" />} />
+      <InsightPack module="work" data={data} extra={{ sla }} />
       <TabNav tabs={TABS} active={tab} onChange={setTab} testid="work-tabs" />
 
       {tab === "list" && (

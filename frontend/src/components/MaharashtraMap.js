@@ -85,7 +85,7 @@ function canonicalDistrict(name) {
   return NAME_ALIASES[name] || name;
 }
 
-function MapInfoCard({ row, labelKey, valueKey, unit, scale, cardFields }) {
+function MapInfoCard({ row, labelKey, valueKey, unit, scale, cardFields, metricId, grain, certifyNote }) {
   if (!row) return null;
   const accent = colorFor(row[valueKey] || 0, scale);
   if (cardFields?.length) {
@@ -111,14 +111,17 @@ function MapInfoCard({ row, labelKey, valueKey, unit, scale, cardFields }) {
     );
   }
   return (
-    <div className="panel panel-hi px-3 py-2 pointer-events-none" style={{ minWidth: 150 }}>
+    <div className="panel panel-hi px-3 py-2 pointer-events-none" style={{ minWidth: 150 }} data-testid="map-tooltip">
+      {metricId && <div className="text-[10px] uppercase tracking-wide text-[var(--text-3)] font-mono">{metricId}</div>}
       <div className="font-head text-sm font-semibold text-[var(--text)]">{row[labelKey]}</div>
-      {row.division && <div className="text-[11px] text-[var(--text-3)]">{row.division} Division</div>}
+      {grain && <div className="text-[11px] text-[var(--text-3)]">{grain}</div>}
+      {row.division && !grain && <div className="text-[11px] text-[var(--text-3)]">{row.division} Division</div>}
       {row[valueKey] != null && (
         <div className="font-mono text-lg font-bold mt-1" style={{ color: accent }}>
-          {row[valueKey]}{unit}
+          {row[valueKey]}{unit ? ` ${unit}` : ""}
         </div>
       )}
+      {certifyNote && <div className="text-[10px] text-[var(--text-3)] mt-1">{certifyNote}</div>}
     </div>
   );
 }
@@ -135,6 +138,9 @@ export default function MaharashtraMap({
   cardFields,
   clipToPoints = false,
   mapTitle = "MAHARASHTRA · DISTRICTS",
+  metricId,
+  grain,
+  certifyNote,
 }) {
   const [hover, setHover] = useState(null);
   const byName = useMemo(() => {
@@ -174,6 +180,7 @@ export default function MaharashtraMap({
   const resolvedScale = scale || [[0, "#94A3B8"], [1, "#3B82F6"]];
   const activeRow = active ? (byName[canonicalDistrict(active)] || byName[active]) : null;
   const cardRow = hover || activeRow;
+  const identity = { metricId, grain, certifyNote };
 
   if (variant === "choropleth") {
     const mapSvg = (
@@ -206,10 +213,20 @@ export default function MaharashtraMap({
               strokeLinecap="round"
               vectorEffect="non-scaling-stroke"
               data-testid={`map-district-${f.name}`}
-              style={{ cursor: onSelect && row ? "pointer" : "default" }}
+              style={{ cursor: onSelect && row ? "pointer" : "default", outline: "none" }}
+              tabIndex={onSelect && row ? 0 : undefined}
+              role={onSelect && row ? "button" : undefined}
+              aria-label={onSelect && row ? `Select ${f.name} district` : undefined}
               onMouseEnter={() => setHover(row || { [labelKey]: f.name, [valueKey]: v })}
               onMouseLeave={() => setHover(null)}
               onClick={() => row && onSelect && onSelect(row)}
+              onKeyDown={(e) => {
+                if (!row || !onSelect) return;
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onSelect(row);
+                }
+              }}
             />
           );
         })}
@@ -241,7 +258,7 @@ export default function MaharashtraMap({
         {resolvedScale.map((s, i) => (
           <div key={i} className="flex items-center gap-1.5 text-[11px] text-[var(--text-3)]">
             <span className="h-2.5 w-2.5 rounded-full" style={{ background: s[1] }} />
-            ≥ {s[0]}{unit}
+            ≥ {s[0]}{unit ? ` ${unit}` : ""}
           </div>
         ))}
         <div className="text-[11px] text-[var(--text-3)]">Palghar is listed in tables (carved from Thane, 2014 — no 2011 polygon).</div>
@@ -262,6 +279,7 @@ export default function MaharashtraMap({
                   unit={unit}
                   scale={resolvedScale}
                   cardFields={cardFields}
+                  {...identity}
                 />
               ) : (
                 <div className="panel p-4 h-full flex items-center justify-center text-sm text-[var(--text-3)] text-center">
@@ -286,6 +304,7 @@ export default function MaharashtraMap({
               valueKey={valueKey}
               unit={unit}
               scale={resolvedScale}
+              {...identity}
             />
           </div>
         )}
@@ -323,7 +342,17 @@ export default function MaharashtraMap({
             <g key={i} transform={`translate(${bubbleX(p.lng)},${bubbleY(p.lat)})`}
               onMouseEnter={() => setHover(p)} onMouseLeave={() => setHover(null)}
               onClick={() => onSelect && onSelect(p)}
-              style={{ cursor: onSelect ? "pointer" : "default" }} data-testid={`map-node-${i}`}>
+              onKeyDown={(e) => {
+                if (!onSelect) return;
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onSelect(p);
+                }
+              }}
+              tabIndex={onSelect ? 0 : undefined}
+              role={onSelect ? "button" : undefined}
+              aria-label={onSelect ? `Select ${p[labelKey] || "district"}` : undefined}
+              style={{ cursor: onSelect ? "pointer" : "default", outline: "none" }} data-testid={`map-node-${i}`}>
               <circle r={r + 6} fill={c} opacity="0.14" />
               <circle r={r} fill={c} opacity="0.85" stroke={isActive ? "#fff" : c} strokeWidth={isActive ? 2 : 0} />
             </g>
@@ -340,6 +369,7 @@ export default function MaharashtraMap({
             unit={unit}
             scale={resolvedScale}
             cardFields={cardFields}
+            {...identity}
           />
         </div>
       )}
@@ -348,7 +378,7 @@ export default function MaharashtraMap({
         {resolvedScale.map((s, i) => (
           <div key={i} className="flex items-center gap-1.5 text-[11px] text-[var(--text-3)]">
             <span className="h-2.5 w-2.5 rounded-full" style={{ background: s[1] }} />
-            ≥ {s[0]}{unit}
+            ≥ {s[0]}{unit ? ` ${unit}` : ""}
           </div>
         ))}
       </div>

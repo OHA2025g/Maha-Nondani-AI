@@ -104,23 +104,33 @@ def field_completeness(breakdowns: dict | None) -> list[dict]:
 
 
 def quality_heatmap(districts: list, docs: list) -> list[dict]:
-    miss: dict[str, int] = {}
-    tot: dict[str, int] = {}
+    """Field × district completeness — each missing_fields entry is a column (qualityDimension)."""
+    counts: dict[tuple[str, str], int] = {}
     for d in docs or []:
         name = d.get("district") or "—"
-        tot[name] = tot.get(name, 0) + 1
-        if d.get("missing_fields"):
-            miss[name] = miss.get(name, 0) + 1
+        mf = d.get("missing_fields")
+        fields: list[str] = []
+        if isinstance(mf, list):
+            fields = [str(f) for f in mf if f]
+        elif isinstance(mf, str) and mf:
+            fields = [mf]
+        for field in fields:
+            key = (name, field)
+            counts[key] = counts.get(key, 0) + 1
+    district_names = [d.get("name") for d in (districts or []) if d.get("name")]
+    if not district_names:
+        district_names = sorted({k[0] for k in counts})
+    fields = sorted({k[1] for k in counts}) or ["party_name", "property_id", "article", "consideration"]
     rows = []
-    for d in districts or []:
-        name = d.get("name")
-        n = tot.get(name) or 0
-        rows.append({
-            "district": name,
-            "article": "Missing fields",
-            "value": miss.get(name, 0) if n else 0,
-            "attribution": "descriptive",
-        })
+    for name in district_names:
+        for field in fields:
+            rows.append({
+                "district": name,
+                "article": field,
+                "qualityDimension": field,
+                "value": counts.get((name, field), 0),
+                "attribution": "descriptive",
+            })
     return rows
 
 

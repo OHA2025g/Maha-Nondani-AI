@@ -1,29 +1,60 @@
 /** URL helpers for governed metric intelligence pages. */
 
-import { DEFAULT_FY } from "./metricQuery";
+import { DEFAULT_FY, safeReturnTo } from "./metricQuery";
 import { useDrillOptional } from "./drillContext";
+import { useAuth } from "../context/AuthContext";
+import { useLocation } from "react-router-dom";
+
+export function hqPreviewGrain(auth) {
+  if (!auth || auth.user?.role !== "IGR-HQ") return {};
+  const role = auth.role;
+  if (role === "DIG" && auth.previewDivision) {
+    return { division: auth.previewDivision, geoLevel: "division", geoKey: auth.previewDivision };
+  }
+  if (role === "JDR" && auth.previewDistrict) {
+    return {
+      division: auth.previewDivision,
+      district: auth.previewDistrict,
+      geoLevel: "district",
+      geoKey: auth.previewDistrict,
+    };
+  }
+  if (role === "SRO" && auth.previewDistrict) {
+    const sro = auth.previewOffice || auth.previewDistrict;
+    return {
+      division: auth.previewDivision,
+      district: auth.previewDistrict,
+      sro,
+      geoLevel: "sro",
+      geoKey: sro,
+    };
+  }
+  return {};
+}
 
 export function metricHref(metricId, drill = {}, extra = {}) {
   if (!metricId) return "/";
   const qs = new URLSearchParams();
   const fy = extra.fy || drill.fy;
-  const geoLevel = extra.geoLevel || drill.geoLevel;
-  const geoKey = extra.geoKey || drill.geoKey;
   const division = extra.division || drill.division;
   const district = extra.district || drill.district;
-  const sro = extra.sro || (geoLevel === "sro" ? geoKey : null);
+  const sro = extra.sro || drill.sro || (drill.geoLevel === "sro" ? drill.geoKey : null);
   if (fy) qs.set("fy", fy);
-  if (geoLevel && geoLevel !== "state") qs.set("geoLevel", geoLevel);
-  if (geoKey && geoKey !== "Maharashtra") qs.set("geoKey", geoKey);
   if (division) qs.set("division", division);
   if (district) qs.set("district", district);
   if (sro) qs.set("sro", sro);
   const slices = extra.slices || drill.slices || {};
   Object.entries(slices).forEach(([k, v]) => {
+    if (k === "geoLevel" || k === "geoKey") return;
     if (v != null && v !== "") qs.set(k, String(v));
   });
   Object.entries(extra).forEach(([k, v]) => {
     if (["fy", "geoLevel", "geoKey", "division", "district", "sro", "slices"].includes(k)) return;
+    if (k === "returnTo") {
+      const ok = safeReturnTo(v);
+      if (ok) qs.set("returnTo", ok);
+      return;
+    }
     if (v != null && v !== "") qs.set(k, String(v));
   });
   const q = qs.toString();
@@ -33,25 +64,104 @@ export function metricHref(metricId, drill = {}, extra = {}) {
 export function relatedMetricHref(metricId, scope = {}) {
   return metricHref(metricId, {
     fy: scope.fy || DEFAULT_FY,
-    geoLevel: scope.geoLevel,
-    geoKey: scope.geoKey,
     division: scope.division,
     district: scope.district,
     sro: scope.sro,
     slices: {
       article: scope.article,
       urbanRural: scope.urbanRural,
+      ...(scope.extras || {}),
     },
   }, {
     compare_to: scope.compare_to,
     dimension: scope.dimension,
     period: scope.period,
+    returnTo: scope.returnTo,
   });
+}
+
+export function grainCrumbs({ metricId, family, scope = {}, returnTo } = {}) {
+  const home = safeReturnTo(returnTo || scope.returnTo) || "/";
+  const extras = { ...(scope.extras || {}) };
+  delete extras.returnTo;
+  const base = {
+    fy: scope.fy,
+    article: scope.article,
+    urbanRural: scope.urbanRural,
+    extras,
+    returnTo: returnTo || scope.returnTo,
+  };
+  const crumbs = [
+    { key: "home", testid: "metric-crumb-home", label: "Command Centre", to: home },
+  ];
+  if (family === "SYS") {
+    crumbs.push({
+      key: "state",
+      testid: "metric-crumb-state",
+      label: "Maharashtra (shared)",
+      to: relatedMetricHref(metricId, { ...base }),
+      current: true,
+    });
+    return crumbs;
+  }
+  crumbs.push({
+    key: "state",
+    testid: "metric-crumb-state",
+    label: "Maharashtra",
+    to: relatedMetricHref(metricId, { ...base }),
+    current: !scope.division && !scope.district && !scope.sro,
+  });
+  if (scope.division) {
+    crumbs.push({
+      key: "division",
+      testid: "metric-crumb-division",
+      label: scope.division,
+      to: relatedMetricHref(metricId, { ...base, division: scope.division }),
+      current: !scope.district && !scope.sro,
+    });
+  }
+  if (scope.district) {
+    crumbs.push({
+      key: "district",
+      testid: "metric-crumb-district",
+      label: scope.district,
+      to: relatedMetricHref(metricId, { ...base, division: scope.division, district: scope.district }),
+      current: !scope.sro,
+    });
+  }
+  if (scope.sro) {
+    crumbs.push({
+      key: "sro",
+      testid: "metric-crumb-sro",
+      label: scope.sro,
+      to: relatedMetricHref(metricId, {
+        ...base, division: scope.division, district: scope.district, sro: scope.sro,
+      }),
+      current: true,
+    });
+  }
+  return crumbs;
 }
 
 export function useMetricHref() {
   const drill = useDrillOptional() || {};
-  return (metricId, extra = {}) => metricHref(metricId, drill, extra);
+  const auth = useAuth();
+  const loc = useLocation();
+  const preview = hqPreviewGrain(auth);
+  const drillActive = drill.geoLevel && drill.geoLevel !== "state";
+  const grain = {
+    fy: drill.fy,
+    division: drill.division || (!drillActive ? preview.division : undefined),
+    district: drill.district || (!drillActive ? preview.district : undefined),
+    sro: drill.sro || (!drillActive ? preview.sro : undefined),
+    slices: drill.slices || {},
+  };
+  const here = `${loc.pathname || ""}${loc.search || ""}`;
+  return (metricId, extra = {}) => {
+    const fromMetric = (loc.pathname || "").startsWith("/metrics");
+    const returnTo = extra.returnTo || (fromMetric ? undefined : here);
+    return metricHref(metricId, grain, { ...extra, returnTo });
+  };
 }
 
 export const DASHBOARD_KPI_IDS = {

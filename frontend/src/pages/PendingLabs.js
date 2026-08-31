@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import api from "../lib/api";
 import { PageHeader, Panel, Loader, Badge, TabNav, DataTable } from "../components/kit";
+import InsightPack from "../components/InsightPack";
 import RankedBar from "@/components/viz/RankedBar";
 import Bullet from "@/components/viz/Bullet";
 import Funnel from "@/components/viz/Funnel";
@@ -226,6 +227,7 @@ export default function PendingLabs() {
         subtitle="Sandbox product surfaces for remaining roadmap items — Executive through ASR, Copilot, data & governance."
       />
       {msg && <div className="text-sm text-[var(--crit)] mb-2">{msg}</div>}
+      {data && <InsightPack module="labs" data={data} />}
       <TabNav tabs={TABS} active={tab} onChange={setTab} />
       {!data ? <Loader label="Loading labs…" /> : (
         <div className="grid gap-4 mt-2">

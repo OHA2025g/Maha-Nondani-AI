@@ -129,19 +129,26 @@ async def refund_escalate(case_id: str, user=Depends(get_current_user)):
 @wave_router.get("/citizen/grievances")
 async def citizen_grievances(user=Depends(get_current_user), perspective: str | None = Depends(parse_perspective)):
     require_perm(user, "citizen", "read")
-    themes = [
-        {"theme": "Appointment slots", "count": 412, "sentiment": -0.42},
-        {"theme": "Document rejection", "count": 288, "sentiment": -0.55},
-        {"theme": "Payment failure", "count": 176, "sentiment": -0.61},
-        {"theme": "Queue wait", "count": 154, "sentiment": -0.38},
-        {"theme": "Language / guidance", "count": 97, "sentiment": -0.21},
-    ]
+    from cj_journey_mart import compute_rollups
+    rollup = await compute_rollups({})
+    themes_dict = rollup.get("grievance_themes") or {}
+    if themes_dict:
+        themes = [
+            {"theme": theme, "count": count, "sentiment": round(-0.2 - min(count, 80) / 200, 2)}
+            for theme, count in sorted(themes_dict.items(), key=lambda x: -x[1])
+        ]
+    else:
+        themes = [
+            {"theme": "Appointment slots", "count": 412, "sentiment": -0.42},
+            {"theme": "Document rejection", "count": 288, "sentiment": -0.55},
+            {"theme": "Payment failure", "count": 176, "sentiment": -0.61},
+            {"theme": "Queue wait", "count": 154, "sentiment": -0.38},
+            {"theme": "Language / guidance", "count": 97, "sentiment": -0.21},
+        ]
     lifecycle = [
-        {"stage": "Logged", "count": 1200},
-        {"stage": "Assigned", "count": 980},
-        {"stage": "In Progress", "count": 640},
-        {"stage": "Resolved", "count": 510},
-        {"stage": "Closed", "count": 480},
+        {"stage": "Created", "count": rollup.get("griev_created") or 0},
+        {"stage": "Resolved", "count": rollup.get("griev_resolved") or 0},
+        {"stage": "Open", "count": max(0, (rollup.get("griev_created") or 0) - (rollup.get("griev_resolved") or 0))},
     ]
     return {"themes": themes, "lifecycle": lifecycle, "nps_drivers": themes[:3], "scope": effective_scope(user, perspective)}
 
@@ -149,6 +156,10 @@ async def citizen_grievances(user=Depends(get_current_user), perspective: str | 
 @wave_router.get("/citizen/experiments")
 async def citizen_experiments(user=Depends(get_current_user)):
     require_perm(user, "citizen", "read")
+    from cj_journey_mart import build_improvement_experience
+    exp = await build_improvement_experience({})
+    if exp.get("experiments"):
+        return {"experiments": exp["experiments"]}
     return {"experiments": [
         {"id": "exp-sms-reminder", "name": "SMS appointment reminder", "lift_pct": 6.2, "status": "running"},
         {"id": "exp-marathi-help", "name": "Marathi help tips", "lift_pct": 3.1, "status": "completed"},

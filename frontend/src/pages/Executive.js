@@ -1,16 +1,16 @@
 import React, { useEffect } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Navigate, Link, useNavigate, useSearchParams } from "react-router-dom";
 import useFetch from "../lib/useFetch";
 import api, { fmtCr, fmtNum, fmtPct, downloadExport } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useDrill } from "../lib/drillContext";
 import { useDrillPayload } from "../components/DrillInspector";
-import { OVERVIEW_KPI_METRICS, SYSTEM_TO_METRIC, ACTION_METRIC } from "../lib/drillLinks";
-import { metricHref } from "../lib/metricLinks";
+import { OVERVIEW_KPI_METRICS, SYSTEM_TO_METRIC, resolveActionMetric } from "../lib/drillLinks";
+import { useMetricHref } from "../lib/metricLinks";
 import { defaultSroOffice } from "../lib/modules";
 import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, DataTable, ExportBtn, CHART } from "../components/kit";
+import InsightPack from "../components/InsightPack";
 import MaharashtraMap from "../components/MaharashtraMap";
-import MisRegister from "./MisRegister";
 import { AlertTriangle, Download } from "lucide-react";
 import RankedBar from "@/components/viz/RankedBar";
 import DivergingBar from "@/components/viz/DivergingBar";
@@ -54,7 +54,6 @@ function BenchmarkPanel({ onPeer }) {
 
 const TABS = [
   { id: "overview", label: "Statewide Overview" },
-  { id: "mis", label: "KPI Register" },
   { id: "revenue", label: "Revenue & Targets" },
   { id: "geo", label: "Geographic Intelligence" },
   { id: "league", label: "League & Mix" },
@@ -70,6 +69,8 @@ function dim(active, match) {
 export default function Executive() {
   const { user, role, previewDivision, previewDistrict, previewOffice } = useAuth();
   const drill = useDrill();
+  const toMetric = useMetricHref();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { data, loading, error, refetch } = useFetch(`/executive/overview?fy=${encodeURIComponent(drill.fy)}`);
   const { data: digest } = useFetch("/executive/digest");
@@ -83,13 +84,15 @@ export default function Executive() {
     const tabQ = searchParams.get("tab");
     if (metric) drill.setDrill({ metricId: metric });
     if (district) drill.setDrill({ geoLevel: "district", geoKey: district });
-    if (tabQ) setTab(tabQ);
+    if (tabQ && tabQ !== "mis") setTab(tabQ);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (drill.requestedTab) {
+    if (drill.requestedTab && drill.requestedTab !== "mis") {
       setTab(drill.requestedTab);
+      drill.consumeTab();
+    } else if (drill.requestedTab === "mis") {
       drill.consumeTab();
     }
   }, [drill.requestedTab, drill]);
@@ -134,7 +137,7 @@ export default function Executive() {
         severity: a.severity,
         division: a.division,
         district: a.district,
-        metric: a.metric,
+        metric: resolveActionMetric(a.metric),
         owner: a.owner,
       });
       if (created?.id && user?.email) {
@@ -208,10 +211,12 @@ export default function Executive() {
             meta={meta(c.key)}
             selected={drill.metricId === OVERVIEW_KPI_METRICS[c.key]}
             onExplain={() => selectMetric(OVERVIEW_KPI_METRICS[c.key])}
-            href={metricHref(OVERVIEW_KPI_METRICS[c.key], drill)}
+            href={toMetric(OVERVIEW_KPI_METRICS[c.key])}
           />
         ))}
       </div>
+
+      <InsightPack module="executive" data={data} grain="statewide" />
 
       {runRate && (
         <div className="panel p-4 mb-4 text-sm text-[var(--text-2)] flex flex-wrap gap-4" data-testid="run-rate">
@@ -222,8 +227,6 @@ export default function Executive() {
       )}
 
       <TabNav tabs={TABS} active={tab} onChange={setTab} testid="executive-tabs" />
-
-      {tab === "mis" && <MisRegister />}
 
       {tab === "overview" && (
         <div className="grid lg:grid-cols-3 gap-4 md:gap-6 fade-up">
@@ -438,12 +441,20 @@ export default function Executive() {
                 <button type="button" className="text-sm text-[var(--text)] mt-2 font-medium text-left"
                   onClick={() => {
                     selectDistrict(a.district, a.division);
-                    drill.setDrill({ metricId: ACTION_METRIC[a.metric] || "REV-08" });
+                    const mid = resolveActionMetric(a.metric);
+                    drill.setDrill({ metricId: mid });
+                    navigate(toMetric(mid, { district: a.district, division: a.division }));
                   }}>
                   {a.title}
                 </button>
                 <div className="flex items-center justify-between mt-3 text-xs text-[var(--text-3)]">
-                  <span>Owner: <span className="text-[var(--text-2)]">{a.owner}</span></span>
+                  <Link
+                    className="btn-ghost px-3 py-1 text-[11px]"
+                    to={toMetric(resolveActionMetric(a.metric), { district: a.district, division: a.division })}
+                    data-testid={`action-open-metric-${i}`}
+                  >
+                    Open metric
+                  </Link>
                   <button className="btn-ghost px-3 py-1 text-[11px]" data-testid={`assign-${i}`}
                     disabled={assigning === i} onClick={() => assignAction(a, i)}>
                     {assigning === i ? "Assigning…" : "Assign & Track"}

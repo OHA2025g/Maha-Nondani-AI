@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import api, { fmtCr, fmtNum, fmtPct } from "../lib/api";
 import useFetch from "../lib/useFetch";
 import { PageHeader, Panel, KpiCard, Loader, LoadError, Badge, TabNav, DataTable, ExportBtn, CHART } from "../components/kit";
+import InsightPack from "../components/InsightPack";
 import { AlertTriangle, Sliders } from "lucide-react";
 import { useMetricHref } from "../lib/metricLinks";
 import RangeBar from "@/components/viz/RangeBar";
@@ -56,6 +57,8 @@ export default function Forecast() {
         <KpiCard testid="fc-gap" label="Expected Gap" value={fmtCr(k.expected_gap)} sub="vs target" trend={-1.4} accent={CHART.saffron} href={metricHref("REV-09")} />
         <KpiCard testid="fc-prob" label="Target Probability" value={fmtPct(k.target_probability)} sub={`Risk: ${k.risk_level}`} accent={CHART.primary} href={metricHref("REV-08")} />
       </div>
+
+      <InsightPack module="forecast" data={data} />
 
       <TabNav tabs={TABS} active={tab} onChange={setTab} testid="forecast-tabs" />
 

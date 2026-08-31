@@ -3,6 +3,7 @@ import { Link, Navigate } from "react-router-dom";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { PageHeader, Panel, Loader, Badge, TabNav, DataTable } from "../components/kit";
+import InsightPack from "../components/InsightPack";
 import StackedBar from "@/components/viz/StackedBar";
 import Donut from "@/components/viz/Donut";
 
@@ -100,6 +101,7 @@ export default function Admin() {
         subtitle="HQ controls — flags, identity, security and governance (sandbox)."
         actions={<Link className="btn-ghost text-xs px-3 py-1.5" to="/admin/data">Data & Connectors →</Link>} />
       {msg && <div className="text-sm text-[var(--primary)] mb-3">{msg}</div>}
+      <InsightPack module="admin" extra={{ flags, users, findings, ip }} />
       <TabNav tabs={TABS} active={tab} onChange={setTab} />
 
       {tab === "flags" && (

@@ -68,7 +68,23 @@ export default function Login() {
     } finally { setBusy(false); }
   };
 
-  const quick = (email, password) => setForm((f) => ({ ...f, email, password }));
+  const quick = async (email, password) => {
+    setForm((f) => ({ ...f, email, password }));
+    setErr(""); setInfo(""); setBusy(true);
+    try {
+      const res = await login(email, password);
+      if (res?.mfa_required) {
+        setMfaToken(res.mfa_token);
+        setInfo(res.message || "Enter MFA code");
+        return;
+      }
+      nav(homePathForRole(res?.role));
+    } catch (e) {
+      setErr(formatApiErrorDetail(e.response?.data?.detail) || e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-app grid lg:grid-cols-2">
@@ -101,10 +117,10 @@ export default function Login() {
               <input className="input-dark w-full px-3 py-2.5 text-sm" placeholder="Full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
             )}
             {(mode === "login" || mode === "register" || mode === "forgot") && (
-              <input className="input-dark w-full px-3 py-2.5 text-sm" placeholder="Email" type="email" data-testid="login-email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+              <input className="input-dark w-full px-3 py-2.5 text-sm" placeholder="Email" type="email" autoComplete="username" data-testid="login-email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
             )}
             {(mode === "login" || mode === "register") && !mfaToken && (
-              <input className="input-dark w-full px-3 py-2.5 text-sm" placeholder="Password" type="password" data-testid="login-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+              <input className="input-dark w-full px-3 py-2.5 text-sm" placeholder="Password (HQ demo: Admin@1221)" type="password" autoComplete="current-password" data-testid="login-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
             )}
             {mfaToken && mode === "login" && (
               <input className="input-dark w-full px-3 py-2.5 text-sm" placeholder="MFA code (sandbox: 123456)" value={form.mfa} onChange={(e) => setForm({ ...form, mfa: e.target.value })} required />
@@ -139,9 +155,10 @@ export default function Login() {
               <div className="label-xs mb-2">Quick demo login</div>
               <div className="grid grid-cols-2 gap-2">
                 {DEMO.map(([role, email, pw]) => (
-                  <button key={role} onClick={() => quick(email, pw)} className="btn-ghost text-left px-3 py-2 text-xs">
+                  <button type="button" key={role} onClick={() => quick(email, pw)} disabled={busy} className="btn-ghost text-left px-3 py-2 text-xs disabled:opacity-60">
                     <div className="font-semibold text-[var(--gold)]">{role}</div>
                     <div className="text-[var(--text-3)] truncate">{email}</div>
+                    <div className="text-[var(--text-3)] font-mono">{pw}</div>
                   </button>
                 ))}
               </div>

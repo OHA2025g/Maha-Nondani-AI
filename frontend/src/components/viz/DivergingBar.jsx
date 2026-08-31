@@ -49,7 +49,7 @@ export default function DivergingBar({
           <YAxis type="category" dataKey="name" stroke={CHART.axis} fontSize={10} tickLine={false} width={88} />
           <Tooltip {...tooltipStyle} />
           <ReferenceLine x={mid} stroke="var(--text-3)" />
-          <Bar dataKey="value" onClick={(d) => onSelect && onSelect(d)}>
+          <Bar dataKey="value" isAnimationActive={false} onClick={(d) => onSelect && onSelect(d)}>
             {list.map((r) => (
               <Cell key={r.name} fill={divergingColor(r.value, mid)} />
             ))}

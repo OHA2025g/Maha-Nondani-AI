@@ -55,7 +55,13 @@ export default function Histogram({
           <XAxis dataKey="name" stroke={CHART.axis} fontSize={10} tickLine={false} interval={0} angle={-25} textAnchor="end" height={56} />
           <YAxis stroke={CHART.axis} fontSize={11} tickLine={false} width={48} />
           <Tooltip {...tooltipStyle} />
-          <Bar dataKey="value" name="Count" onClick={(d) => onSelect && onSelect(d)}>
+          <Bar
+            dataKey="value"
+            name="Count"
+            cursor={onSelect ? "pointer" : "default"}
+            isAnimationActive={false}
+            onClick={(d) => onSelect && onSelect(d?.payload || d)}
+          >
             {list.map((r, i) => (
               <Cell key={i} fill={seqColor(rowValue(r, valueKey), min, max)} />
             ))}

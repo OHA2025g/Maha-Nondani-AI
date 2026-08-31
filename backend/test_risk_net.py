@@ -15,6 +15,8 @@ from risk_net import (
     overlay_from_cases,
     overlay_from_networks,
     project_network_transactions,
+    reason_heatmap,
+    network_heatmap,
     recovery_pipeline,
     review_queue,
     risk_funnel,
@@ -73,6 +75,15 @@ def test_rsk_nw_drill_paths():
     assert nw == ["state", "district", "network", "entity", "relationship", "transaction", "evidence"]
 
 
+def test_heatmap_columns_are_reason_and_severity():
+    districts = [{"name": "Pune"}]
+    reasons = reason_heatmap(districts, CASES)
+    assert reasons
+    assert all("riskReason" in r for r in reasons)
+    nets = network_heatmap(districts, [{"district": "Pune", "severity": "High"}])
+    assert {r.get("severity") for r in nets} & {"All", "High"}
+
+
 def test_overlay_uses_risk_score_not_screened():
     snap = {"RSK-01": 120, "RSK-02": 42, "RSK-04": 0, "RSK-05": 41, "RSK-06": 26, "RSK-08": 19, "RSK-03": 20}
     districts = [{"name": "Pune", "risk_index": 20}, {"name": "Nagpur", "risk_index": 30}]
@@ -115,9 +126,10 @@ def test_funnel_omits_screened_constant():
     assert any("official status" in s for s in stages)
 
 
-def test_histogram_matches_ten_buckets():
+def test_histogram_omits_empty_buckets():
     hist = score_histogram(CASES)
-    assert len(hist) == 10
+    assert hist
+    assert all(r["count"] > 0 for r in hist)
     assert sum(r["count"] for r in hist) == 3
 
 

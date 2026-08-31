@@ -1,10 +1,10 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import api, { downloadExport } from "../../lib/api";
-import { DataTable } from "../kit";
+import { DataTable, Badge } from "../kit";
 import { MetricEmptyState, MetricSection, ExceptionsPager } from "./MetricStates";
 import { relatedMetricHref } from "../../lib/metricLinks";
-import { formatApiError } from "../../lib/metricQuery";
+import { formatApiError, metricQueryString } from "../../lib/metricQuery";
 import NodeLink from "@/components/viz/NodeLink";
 import Histogram from "@/components/viz/Histogram";
 
@@ -135,6 +135,20 @@ export function MetricLineage({ enabled, data, loading, error, onRetry }) {
       onRetry={onRetry}
       empty={!loading && !error && !data}
     >
+      <div className="flex flex-wrap gap-2 mb-3" data-testid="metric-lineage-flags">
+        {data?.overlay_hold ? (
+          <span data-testid="metric-lineage-overlay-hold"><Badge status="Watch">Overlay hold</Badge></span>
+        ) : null}
+        {data?.certify_match === true ? (
+          <span data-testid="metric-lineage-certify-match"><Badge status="Healthy">Certify match</Badge></span>
+        ) : null}
+        {data?.certify_match === false && !data?.overlay_hold ? (
+          <span data-testid="metric-lineage-certify-gap"><Badge status="Degraded">Certify gap</Badge></span>
+        ) : null}
+        {data?.collision_status ? (
+          <span data-testid="metric-lineage-collision"><Badge status="Medium">{data.collision_status}</Badge></span>
+        ) : null}
+      </div>
       <dl className="grid md:grid-cols-2 gap-2 text-sm mb-4">
         <div><span className="label-xs">Formula</span><div>{data?.formula}</div></div>
         <div><span className="label-xs">Transform</span><div>{data?.transform}</div></div>
@@ -158,11 +172,17 @@ function RelatedList({ title, rows, scope }) {
   return (
     <div className="mb-3 last:mb-0">
       <div className="label-xs mb-2">{title}</div>
-      <ul className="flex flex-wrap gap-2">
+      <ul className="flex flex-wrap gap-2" data-testid={`metric-related-${title.toLowerCase().replace(/\s+/g, "-")}`}>
         {rows.map((r) => (
           <li key={`${title}-${r.id}`}>
-            <Link className="btn-ghost text-xs px-3 py-1.5" to={relatedMetricHref(r.id, scope)}>
+            <Link
+              className="btn-ghost text-xs px-3 py-1.5"
+              data-testid={`metric-related-chip-${r.id}`}
+              to={relatedMetricHref(r.id, scope)}
+              title={r.edgeType ? `${r.edgeType} · preserves current filters` : "Preserves current filters"}
+            >
               {r.id}{r.label && r.label !== r.id ? ` · ${r.label}` : ""}
+              {r.edgeType ? <span className="text-[var(--text-3)] ml-1">({r.edgeType})</span> : null}
             </Link>
           </li>
         ))}
@@ -171,10 +191,40 @@ function RelatedList({ title, rows, scope }) {
   );
 }
 
+function edgeRows(metric, relatedCatalog) {
+  const byId = Object.fromEntries((relatedCatalog || []).map((r) => [r.id, r]));
+  const mid = metric?.id || metric?.canonical_id;
+  const edges = metric?.relation_edges || [];
+  const seen = new Set();
+  const rows = [];
+  edges.forEach((e) => {
+    const other = e.from === mid ? e.to : e.from;
+    if (!other || other === mid || seen.has(other)) return;
+    seen.add(other);
+    const hit = byId[other];
+    rows.push({
+      id: other,
+      label: hit?.label || other,
+      edgeType: e.type,
+    });
+  });
+  (metric?.related_metrics || []).forEach((id) => {
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    const hit = byId[id];
+    rows.push({ id, label: hit?.label || id });
+  });
+  return rows;
+}
+
 export function MetricRelated({ enabled, data, metric, scope, loading, error, onRetry }) {
-  const related = (data?.related || []).length
-    ? data.related
-    : (metric?.related_metrics || []).map((id) => ({ id, label: id }));
+  const catalog = data?.related || [];
+  const fromEdges = edgeRows(metric, catalog);
+  const related = fromEdges.length
+    ? fromEdges
+    : (catalog.length
+      ? catalog
+      : (metric?.related_metrics || []).map((id) => ({ id, label: id })));
   const drivers = (metric?.driver_metrics || []).map((id) => ({ id, label: id }));
   const dependents = (metric?.dependent_metrics || []).map((id) => ({ id, label: id }));
   const empty = !related.length && !drivers.length && !dependents.length;
@@ -182,6 +232,7 @@ export function MetricRelated({ enabled, data, metric, scope, loading, error, on
     <MetricSection
       enabled={enabled}
       title="Related metrics"
+      subtitle="Registry edges only — clicks keep the current filter grain"
       testid="metric-related"
       loading={loading}
       error={error}
@@ -199,13 +250,16 @@ export function MetricAINarrative({ enabled, metricId, scope }) {
   const [text, setText] = useState("");
   const [disclaimer, setDisclaimer] = useState("");
   const [official, setOfficial] = useState("");
+  const [unit, setUnit] = useState("");
   const [formula, setFormula] = useState("");
   const [source, setSource] = useState("");
   const [generated, setGenerated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState(null);
-  if (!enabled) return null;
-  const run = async () => {
+  const qs = metricQueryString(scope, scope?.extras);
+  const prevQs = useRef(qs);
+  const run = useCallback(async () => {
+    if (!metricId) return;
     setLoading(true);
     setErr(null);
     try {
@@ -218,10 +272,13 @@ export function MetricAINarrative({ enabled, metricId, scope }) {
         sro: scope.sro,
         compare_to: scope.compare_to,
         article: scope.article,
+        urbanRural: scope.urbanRural,
+        ...(scope.extras || {}),
       });
       setText(data.reply);
       setDisclaimer(data.disclaimer || "");
       setOfficial(data.official_value == null ? "" : String(data.official_value));
+      setUnit(data.unit || "");
       setFormula(data.formula || "");
       setSource(data.source || (data.live ? "mistral" : "template"));
       setGenerated(Boolean(data.generated));
@@ -230,7 +287,17 @@ export function MetricAINarrative({ enabled, metricId, scope }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [metricId, qs, scope]);
+
+  useEffect(() => {
+    if (!enabled || !generated) return undefined;
+    if (prevQs.current === qs) return undefined;
+    prevQs.current = qs;
+    run();
+    return undefined;
+  }, [enabled, generated, qs, run]);
+
+  if (!enabled) return null;
   return (
     <MetricSection title="AI narrative" subtitle="Scope-aware; decision-support only" testid="metric-narrative">
       <button type="button" className="btn-primary text-xs px-3 py-1.5 mb-3" onClick={run} disabled={loading} data-testid="metric-narrative-run">
@@ -242,9 +309,9 @@ export function MetricAINarrative({ enabled, metricId, scope }) {
           {source === "mistral" ? "Generated · live model" : "Generated · template fallback"}
         </p>
       )}
-      {(official || formula) && (
+      {(official || formula || unit) && (
         <p className="text-xs text-[var(--text-3)] mb-2" data-testid="metric-narrative-official">
-          Official value: {official || "—"} · Formula: {formula || "—"}
+          Official value: {official || "—"}{unit ? ` ${unit}` : ""} · Formula: {formula || "—"}
         </p>
       )}
       {text && <p className="text-sm text-[var(--text-2)]">{text}</p>}
@@ -287,16 +354,7 @@ export function MetricActions({ enabled, metricId, scope, family }) {
 
 export function MetricExport({ enabled, metricId, scope }) {
   if (!enabled) return null;
-  const qs = new URLSearchParams();
-  if (scope.fy) qs.set("fy", scope.fy);
-  if (scope.geoLevel) qs.set("geoLevel", scope.geoLevel);
-  if (scope.geoKey) qs.set("geoKey", scope.geoKey);
-  if (scope.district) qs.set("district", scope.district);
-  if (scope.division) qs.set("division", scope.division);
-  if (scope.sro) qs.set("sro", scope.sro);
-  if (scope.compare_to) qs.set("compare_to", scope.compare_to);
-  if (scope.article) qs.set("article", scope.article);
-  Object.entries(scope.extras || {}).forEach(([k, v]) => { if (v) qs.set(k, v); });
+  const qs = metricQueryString(scope, scope.extras);
   const base = `/metrics/${encodeURIComponent(metricId)}`;
   return (
     <MetricSection title="Export" testid="metric-export">

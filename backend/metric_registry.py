@@ -105,13 +105,23 @@ DEFAULT_FILTERS = {
 RELATED_DEFAULTS = {
     "REV-06": ["REV-01", "REV-08", "REV-09", "REV-11", "REG-01"],
     "REV-08": ["REV-06", "REV-09", "REV-10", "REV-07"],
+    "REV-09": ["REV-06", "REV-08", "REV-10"],
+    "REV-10": ["REV-08", "REV-09", "REV-06"],
     "REG-01": ["REG-02", "REG-03", "SRV-10", "PEN-01"],
-    "PEN-01": ["PEN-02", "PEN-03", "PEN-10", "SRV-03"],
+    "REG-08": ["REG-01", "REG-09", "SRV-10", "CIT-03", "CIT-05"],
+    "PEN-01": ["PEN-02", "PEN-03", "PEN-07", "PEN-08", "SRV-03"],
+    "PEN-07": ["PEN-01", "PEN-08"],
     "RSK-03": ["RSK-01", "RSK-02", "RSK-04", "NW-01"],
     "RSK-04": ["RSK-01", "RSK-02", "RSK-05", "RSK-08"],
     "NW-01": ["NW-02", "NW-07", "RSK-04"],
+    "NW-02": ["NW-01", "RSK-04", "NW-07"],
     "SRV-03": ["PEN-01", "SRV-04", "CAP-02"],
-    "CIT-03": ["CIT-01", "CIT-05", "SRV-10"],
+    "SRV-04": ["CAP-02", "SRV-05", "CIT-06"],
+    "CAP-02": ["SRV-04", "CAP-01", "CAP-03"],
+    "CIT-03": ["CIT-01", "CIT-05", "SRV-10", "REG-08"],
+    "CIT-05": ["CIT-03", "SRV-07", "REG-08"],
+    "PAY-01": ["PAY-02", "PAY-04"],
+    "PAY-02": ["PAY-01"],
     "SYS-01": ["SYS-02", "SYS-05", "SYS-06", "DQA-03"],
     "DQA-01": ["DQA-02", "DQA-03", "DQA-06"],
 }
@@ -204,6 +214,8 @@ def modules_for(metric_id: str) -> list[str]:
         mods += ["waterfall", "mix", "heatmap", "funnel", "exceptions", "evidence"]
     if pre in ("SRV", "PEN", "CAP"):
         mods += ["waterfall", "heatmap", "funnel", "exceptions", "evidence", "boxplot", "simulation"]
+    if pre == "SRO":
+        mods += ["drivers", "boxplot"]
     if pre == "RSK":
         mods += ["waterfall", "heatmap", "funnel", "exceptions", "evidence"]
     if pre == "NW":
@@ -220,6 +232,8 @@ def modules_for(metric_id: str) -> list[str]:
         mods += ["heatmap", "exceptions", "evidence"]
     if pre in ("PEN",):
         mods += ["exceptions", "evidence"]
+    if pre in ("REV", "REG", "RSK", "NW", "PEN", "CIT", "SRV", "CAP"):
+        mods.append("sparkline")
     mods.append("lineage")
     if pre in ("RSK", "REG", "REV", "SRV", "PEN", "CAP"):
         mods.append("distribution")

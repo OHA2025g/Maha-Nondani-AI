@@ -97,3 +97,20 @@ export function foldToOther(rows, keyFn, max = 6) {
 
   return [...head, other];
 }
+
+/** Command Centre choropleth ramps — metric maps reuse these hex stops. */
+export const MAP_RAMPS = {
+  achievement: [[0, "#EF4444"], [75, "#FBBF24"], [95, "#10B981"]],
+  risk: [[0, "#10B981"], [35, "#FBBF24"], [55, "#F97316"], [70, "#EF4444"]],
+  magnitude: ["#DBEAFE", "#FBBF24", "#F97316", "#EF4444"],
+};
+
+export function metricMapScale(kind, values = []) {
+  if (kind === "achievement") return MAP_RAMPS.achievement;
+  if (kind === "risk") return MAP_RAMPS.risk;
+  const nums = (values || []).map(Number).filter((n) => Number.isFinite(n));
+  const max = Math.max(0, ...nums);
+  if (max <= 0) return [[0, "#94A3B8"], [1, "#3B82F6"]];
+  const cols = MAP_RAMPS.magnitude;
+  return [0, 0.25, 0.5, 0.85].map((t, i) => [Math.round(max * t * 100) / 100, cols[i]]);
+}

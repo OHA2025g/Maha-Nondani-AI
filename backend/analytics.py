@@ -236,7 +236,7 @@ async def executive_overview(
             "title": f"{d['name']}: revenue at {_pct(d['revenue_cr'], d['target_cr'])}% of target",
             "division": d["division"], "district": d["name"],
             "severity": "Critical" if _pct(d['revenue_cr'], d['target_cr']) < 90 else "High",
-            "owner": "JDR " + d["name"], "metric": "Revenue Gap",
+            "owner": "JDR " + d["name"], "metric": "REV-08",
         })
     league = sorted([{
         "name": d["name"], "division": d["division"],
@@ -552,14 +552,9 @@ async def risk_overview(user=Depends(get_current_user), perspective: str | None 
     heat = [{"name": d["name"], "division": d["division"], "lat": d["lat"], "lng": d["lng"],
              "risk_index": d["risk_index"],
              "cases": len([c for c in cases if c["district"] == d["name"]])} for d in districts]
-    funnel = [
-        {"stage": "Transactions Screened", "count": 1250000},
-        {"stage": "Rule Flags", "count": 48000},
-        {"stage": "Statistical Anomalies", "count": 12500},
-        {"stage": "ML High-Risk", "count": 3200},
-        {"stage": "Officer Review Queue", "count": len(cases)},
-        {"stage": "Confirmed Leakage", "count": len([c for c in cases if c["status"] == "Confirmed"])},
-    ]
+    # Lazy import: risk_net imports analytics._pct (circular at module load).
+    from risk_net import risk_funnel
+    funnel = risk_funnel(cases)
     leakage = [
         {"name": "Undervaluation", "value": round(total_exposure * 0.42, 1)},
         {"name": "Misclassification", "value": round(total_exposure * 0.21, 1)},
@@ -568,10 +563,11 @@ async def risk_overview(user=Depends(get_current_user), perspective: str | None 
         {"name": "Structured Splits", "value": round(total_exposure * 0.09, 1)},
     ]
     return {
-        "kpis": {"screened": 1250000, "high_risk_cases": len(high),
+        "kpis": {"screened": len(cases), "high_risk_cases": len(high),
                  "reviewable_exposure_cr": round(total_exposure / 100, 1),
                  "high_risk_precision": 78.4, "avg_review_days": 3.6,
-                 "false_positive_rate": 14.2, "confirmed_cases": len([c for c in cases if c["status"] == "Confirmed"])},
+                 "false_positive_rate": 14.2, "confirmed_cases": len([c for c in cases if c["status"] == "Confirmed"]),
+                 "screened_note": "Live risk_cases count — not the legacy 1.25M screened constant"},
         "histogram": histogram, "pareto": pareto, "heat": heat,
         "funnel": funnel, "leakage": leakage,
     }
@@ -783,24 +779,10 @@ async def refund_cases(user=Depends(get_current_user), perspective: str | None =
 async def citizen_overview(user=Depends(get_current_user), perspective: str | None = Depends(parse_perspective)):
     require_perm(user, "citizen", "read")
     scope = effective_scope(user, perspective)
-    doc = await db.citizen_journey.find_one({"id": "statewide"}, {"_id": 0})
-    funnel = doc["funnel"]
-    start = funnel[0]["count"]
-    end = funnel[-1]["count"]
-    return {
-        "kpis": {"journey_starts": start, "completion_rate": _pct(end, start),
-                 "abandonment_rate": round(100 - _pct(end, start), 1),
-                 "first_time_right": 81.3, "avg_journey_days": 6.4,
-                 "digital_completion": 68.7, "effort_index": 2.9, "csat": 4.1, "nps": 32},
-        "funnel": funnel, "frictions": doc["frictions"], "csat_trend": doc["csat_trend"],
-        "call_drivers": doc["call_drivers"], "languages": doc["languages"],
-        "scope": scope,
-        "cohorts": [
-            {"segment": "First-time", "completion": 64, "csat": 3.9},
-            {"segment": "Repeat", "completion": 81, "csat": 4.3},
-        ],
-        "hotspots": [{"district": "Pune", "complaints": 128}, {"district": "Thane", "complaints": 96}],
-    }
+    from cj_journey_mart import build_citizen_command_overview
+    payload = await build_citizen_command_overview({})
+    payload["scope"] = scope
+    return payload
 
 
 @router.get("/asr/overview")

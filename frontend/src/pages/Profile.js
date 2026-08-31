@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import api from "../lib/api";
 import { PageHeader, Panel, Loader, Badge } from "../components/kit";
+import InsightPack from "../components/InsightPack";
 import { useAuth } from "../context/AuthContext";
 
 export default function Profile() {
@@ -77,6 +78,7 @@ export default function Profile() {
     <div>
       <PageHeader testid="profile-header" title="My Profile" subtitle={`${user?.email} · ${user?.role} · tenant ${profile.tenant_id}`} />
       {msg && <div className="text-sm text-[var(--low)] mb-3" role="status">{msg}</div>}
+      <InsightPack module="profile" data={profile} extra={{ ux }} />
       <div className="grid lg:grid-cols-2 gap-4">
         <Panel title="Contact & jurisdiction">
           <div className="space-y-3">
